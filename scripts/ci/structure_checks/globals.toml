@@ -419,10 +419,10 @@ names = ["g_hotkey"]
 
 [[group]]
 file = "server/src/voice-input/voice_input_service.cpp"
-what = "语音服务的系统资源：浮层、结果卡、提示音、键盘钩子句柄、消息窗口"
+what = "语音服务的系统资源：浮层、结果卡、提示音、键盘钩子线程、消息窗口"
 owner = "voice_input_service.cpp"
 writers = "Initialize、Shutdown、RefreshKeyboardHook"
-keep = "窗口句柄与钩子句柄，系统回调要用"
+keep = "消息窗口和浮层，系统回调要用"
 names = ["g_host"]
 
 [[group]]
@@ -520,16 +520,6 @@ owner = "window_hook.cpp"
 writers = "LowLevelKeyboardProc"
 keep = "低级键盘钩子回调没有上下文参数"
 names = ["g_language_switch_hotkey"]
-
-[[group]]
-file = "server/src/window/window_hook.h"
-what = "系统钩子句柄"
-owner = "window_hook.cpp"
-writers = "CreateCandidateWindow 装键盘钩子"
-keep = "卸载钩子和钩子回调都要拿到句柄"
-names = ["g_hHook"]
-[group.users]
-g_hHook = ["server/src/window/ime_windows.cpp", "server/src/window/window_hook.cpp"]
 
 [[group]]
 file = "ui/src/DeviceResources.cpp"

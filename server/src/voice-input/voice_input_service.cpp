@@ -16,6 +16,7 @@
 #include "ipc/ipc.h"
 #include "system_audio_muter.h"
 #include "utils/common_utils.h"
+#include "window/keyboard_hook_thread.h"
 #include "wave_overlay.h"
 #include "cue_player.h"
 #include "voice_target.h"
@@ -115,7 +116,7 @@ struct VoiceHost
     WaveOverlay overlay;
     VoiceResultCard result_card;
     CuePlayer cue_player;
-    HHOOK keyboard_hook = nullptr;
+    KeyboardHookThread keyboard_hook{VoiceInput::Detail::KeyboardHookProc};
     HWND message_window = nullptr;
 };
 VoiceSession g_session;
@@ -434,10 +435,10 @@ LRESULT CALLBACK VoiceMessageWindowProc(HWND hwnd, UINT message, WPARAM wparam, 
 LRESULT CALLBACK HandleKeyboardHook(int code, WPARAM wparam, LPARAM lparam)
 {
     if (code != HC_ACTION)
-        return CallNextHookEx(g_host.keyboard_hook, code, wparam, lparam);
+        return CallNextHookEx(nullptr, code, wparam, lparam);
     const auto *key = reinterpret_cast<KBDLLHOOKSTRUCT *>(lparam);
     if (!key)
-        return CallNextHookEx(g_host.keyboard_hook, code, wparam, lparam);
+        return CallNextHookEx(nullptr, code, wparam, lparam);
     const bool down = wparam == WM_KEYDOWN || wparam == WM_SYSKEYDOWN;
     const bool up = wparam == WM_KEYUP || wparam == WM_SYSKEYUP;
 
@@ -449,7 +450,7 @@ LRESULT CALLBACK HandleKeyboardHook(int code, WPARAM wparam, LPARAM lparam)
         MaskHeldModifiers();
     if (decision.swallow)
         return 1;
-    return CallNextHookEx(g_host.keyboard_hook, code, wparam, lparam);
+    return CallNextHookEx(nullptr, code, wparam, lparam);
 }
 
 size_t WriteResponse(char *data, size_t size, size_t count, void *user)
@@ -1863,11 +1864,7 @@ bool VoiceInput::Initialize()
             EnqueueControlCommand(ControlCommand::Exit);
             g_session.control.thread.join();
         }
-        if (g_host.keyboard_hook)
-        {
-            UnhookWindowsHookEx(g_host.keyboard_hook);
-            g_host.keyboard_hook = nullptr;
-        }
+        g_host.keyboard_hook.Stop();
         if (g_host.message_window)
         {
             DestroyWindow(g_host.message_window);
@@ -1939,8 +1936,7 @@ bool VoiceInput::Initialize()
     g_session.control.thread = std::thread(ControlLoop);
     if (ShouldInstallKeyboardHook(GetConfiguredVoiceInput()))
     {
-        g_host.keyboard_hook = SetWindowsHookExW(WH_KEYBOARD_LL, VoiceInput::Detail::KeyboardHookProc, instance, 0);
-        if (!g_host.keyboard_hook)
+        if (!g_host.keyboard_hook.Start())
         {
             cleanup_failed_init();
             return false;
@@ -1955,15 +1951,12 @@ void VoiceInput::RefreshKeyboardHook()
     if (!g_host.initialized)
         return;
 
+    // 钩子在别的线程上，先停下来再读热键状态，否则会漏掉中间按下的键。
+    g_host.keyboard_hook.Stop();
     const VoiceInputConfig config = GetConfiguredVoiceInput();
     const bool release_ralt = g_hotkey.SuppressingRAlt();
     const bool stop_recording = g_hotkey.HasActiveHold() || (!config.enabled && g_session.recording);
 
-    if (g_host.keyboard_hook)
-    {
-        UnhookWindowsHookEx(g_host.keyboard_hook);
-        g_host.keyboard_hook = nullptr;
-    }
     if (!config.enabled && !g_session.recording)
     {
         // Cancel covers a Start that is still queued or already marked as
@@ -1981,8 +1974,7 @@ void VoiceInput::RefreshKeyboardHook()
 
     if (ShouldInstallKeyboardHook(config))
     {
-        g_host.keyboard_hook =
-            SetWindowsHookExW(WH_KEYBOARD_LL, VoiceInput::Detail::KeyboardHookProc, GetModuleHandleW(nullptr), 0);
+        g_host.keyboard_hook.Start();
     }
 }
 
@@ -2026,12 +2018,8 @@ bool VoiceInput::IsRecording()
 
 void VoiceInput::Shutdown()
 {
+    g_host.keyboard_hook.Stop();
     const bool release_ralt = g_hotkey.SuppressingRAlt();
-    if (g_host.keyboard_hook)
-    {
-        UnhookWindowsHookEx(g_host.keyboard_hook);
-        g_host.keyboard_hook = nullptr;
-    }
     if (g_session.recording)
         EnqueueControlCommand(ControlCommand::Stop, g_session.lock.CurrentTicket());
     EnqueueControlCommand(ControlCommand::Exit);

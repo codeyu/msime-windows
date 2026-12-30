@@ -1,7 +1,5 @@
 #include <Windows.h>
 
-inline HHOOK g_hHook = NULL;
-
 void InitServerCapsLockState();
 int GetServerCapsLockState();
 // Adopts a Caps Lock state observed by a TSF client, which reads it on the

@@ -62,12 +62,11 @@ bool IsKeyPressed(int vk)
 
 void RestartServerProcess()
 {
-    if (g_hHook)
-        UnhookWindowsHookEx(g_hHook);
     DiagnosticLog::Flush();
     ExitProcess(WatchdogProtocol::kRestartExitCode);
 }
 
+// 运行在 KeyboardHookThread 上，不在界面线程：碰窗口只能投消息，读共享状态只能用原子变量或短锁。
 LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
 {
     if (nCode == HC_ACTION && (wParam == WM_KEYUP || wParam == WM_SYSKEYUP) &&
@@ -164,7 +163,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
         //
         if (!FanyNamedPipe::IsCandidateWindowOnScreen())
         {
-            return CallNextHookEx(g_hHook, nCode, wParam, lParam);
+            return CallNextHookEx(nullptr, nCode, wParam, lParam);
         }
 
         // DR Dict 查预编辑：Ctrl+Alt+Enter（不带 Shift、Win）。必须在钩子里认：Edge / Chrome 不把按着 Alt 的
@@ -200,7 +199,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
     }
 
     // 放行其他程序
-    return CallNextHookEx(g_hHook, nCode, wParam, lParam);
+    return CallNextHookEx(nullptr, nCode, wParam, lParam);
 }
 
 LRESULT CALLBACK LowLevelMouseProc(int nCode, WPARAM wParam, LPARAM lParam)

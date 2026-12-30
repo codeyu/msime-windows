@@ -488,6 +488,7 @@ set(SRC_FILES
     "./src/window/small_windows.h"
     "./src/window/window_hook.cpp"
     "./src/window/window_hook.h"
+    "./src/window/keyboard_hook_thread.h"
     "./src/voice-input/voice_input_service.cpp"
     "./src/voice-input/voice_input_service.h"
     "./src/voice-input/system_audio_muter.cpp"
