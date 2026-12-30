@@ -17,6 +17,7 @@
 #include <dwmapi.h>
 #include "ipc/event_listener.h"
 #include "window_hook.h"
+#include "window/keyboard_hook_thread.h"
 #include "window/caret_state_indicator.h"
 #include "window/caret_state_indicator_policy.h"
 #include "log/candidate_diag_log.h"
@@ -431,8 +432,8 @@ int CreateCandidateWindow(HINSTANCE hInstance)
     // 注册一下全局钩子
     //
     InitServerCapsLockState();
-    g_hHook = SetWindowsHookEx(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandle(NULL), 0);
-    if (!g_hHook)
+    KeyboardHookThread keyboard_hook(LowLevelKeyboardProc);
+    if (!keyboard_hook.Start())
     {
 #ifdef FANY_DEBUG
         (void)0;
@@ -459,7 +460,7 @@ int CreateCandidateWindow(HINSTANCE hInstance)
     }
 
     /* 卸载钩子 */
-    UnhookWindowsHookEx(g_hHook);
+    keyboard_hook.Stop();
 
     SetEvent(config_watch_stop);
     config_watch.join();
