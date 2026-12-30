@@ -66,6 +66,7 @@ function Get-ProbeRoutineBody($Routine) {
 }
 
 $issPath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\msime_setup.iss')).ProviderPath
+$linksPath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\data_dir_links.iss')).ProviderPath
 $cloudChoicePath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\cloud_choice.iss')).ProviderPath
 $iss = [IO.File]::ReadAllText($issPath)
 
@@ -81,7 +82,8 @@ $routineNames = @(
 ) + (Get-RangeNames $iss 'IsUserDatabaseFile' 'IsKnownAppDataItem') + @(
     'TryDeleteTree', 'DeleteDiagnosticLogs', 'DeleteKnownAppDataDir', 'RemoveDataDir', 'RemoveRuntimeAppDataItems',
     'UninstallKeepDataRequested', 'UninstallDataDirPrompt', 'UninstallShouldRemoveDataDir',
-    'CleanHelpcodesExceptCustom', 'CleanAppDataExceptUserFiles', 'MigrateUserDataDir'
+    'CleanHelpcodesExceptCustom', 'CleanAppDataExceptUserFiles', 'MigrateUserDataDir',
+    'DataDirLinkProblem'
 )
 $routines = @($routineNames | ForEach-Object { Get-IssRoutine $iss $_ } | Sort-Object Start)
 $routinesText = (@($routines | ForEach-Object { Get-ProbeRoutineBody $_ })) -join "`r`n`r`n"
@@ -142,6 +144,7 @@ begin
 end;
 
 #include "@@CLOUD_CHOICE@@"
+#include "@@LINKS@@"
 
 function ProbeMsgBox(Text: String; Typ: TMsgBoxType; Buttons: Integer): Integer;
 begin
@@ -240,6 +243,15 @@ begin
   DeleteFile(ResultPath);
   DataDirValue := AdoptableDataDir(GetDataDir(''));
   AppendLine(ResultPath, 'adopted=' + GetDataDir(''));
+  Reason := DataDirLinkProblem(GetDataDir(''));
+  if Reason = '' then
+    Reason := DataDirLinkProblem(ResolvePreviousDataDir);
+  AppendLine(ResultPath, 'linkProblem=' + ProbeOneLine(Reason));
+  if Reason <> '' then
+  begin
+    Result := False;
+    exit;
+  end;
   Reason := DataDirRejectionReason(GetDataDir(''));
   AppendLine(ResultPath, 'rejection=' + Reason);
   if Reason = '' then
@@ -470,6 +482,22 @@ function Invoke-Decide([string]$Target, [string]$Directory, [string[]]$Extra) {
     }
 }
 
+function New-Outside($Scenario) {
+    $outside = Join-Path $Scenario.Dir 'outside'
+    Write-Fixture $outside '' @('msime_user.db', 'settings\x.png', 'webview2\x.txt', 'logs\水杉IME诊断日志-1.log', '水杉IME诊断日志-1.log')
+    return $outside
+}
+
+function New-Junction([string]$Link, [string]$Target) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Link) | Out-Null
+    New-Item -ItemType Junction -Path $Link -Target $Target | Out-Null
+}
+
+function Assert-LinkRefused($Result, [string]$Scenario, [string]$Link) {
+    Assert-That ($Result['finished'] -ne 'True') "$Scenario`: reinstall went ahead with a link in the data directory"
+    Assert-That ($Result['linkProblem'].Contains("：$Link\n")) "$Scenario`: the refusal does not name $Link`: [$($Result['linkProblem'])]"
+}
+
 function New-Scenario([string]$Name) {
     $directory = Join-Path $root $Name
     New-Item -ItemType Directory -Force -Path $directory | Out-Null
@@ -495,7 +523,7 @@ $uiDefaultDirectory = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'metas
 try {
     Remove-StaleProbeRoots
     New-Item -ItemType Directory -Force -Path $probeDirectory | Out-Null
-    $probeText = $probeTemplate.Replace('@@CONSTANTS@@', $constantsText).Replace('@@CLOUD_CHOICE@@', $cloudChoicePath).Replace('@@ROUTINES@@', $routinesText)
+    $probeText = $probeTemplate.Replace('@@CONSTANTS@@', $constantsText).Replace('@@CLOUD_CHOICE@@', $cloudChoicePath).Replace('@@LINKS@@', $linksPath).Replace('@@ROUTINES@@', $routinesText)
     [IO.File]::WriteAllText($probeScript, $probeText, [Text.UTF8Encoding]::new($false))
 
     $compileOutput = & (Resolve-Iscc) "/O$probeDirectory" $probeScript 2>&1 | ForEach-Object { "$_" }
@@ -674,6 +702,60 @@ try {
     Assert-That ($afterKept['stats.db'] -eq $beforeKept['stats.db']) "$($s.Name): kept statistics changed"
     Assert-That ($afterKept['skins\mine\skin.toml'] -eq $beforePrevious['skins\mine\skin.toml']) "$($s.Name): previous skin did not arrive intact"
     $scenarioCount++
+
+    # 链接在独占目录深处、数据目录本身就是链接、链接在要搬走的旧目录里：都不装，两头一个文件也不动。
+    foreach ($case in @(
+            @{ Name = 'link-nested-refused'; Link = 'data\models\m'; Previous = 'data' },
+            @{ Name = 'link-root-refused'; Link = 'data'; Previous = 'data' },
+            @{ Name = 'link-in-previous-refused'; Link = 'previous\skins\mine'; Previous = 'previous' })) {
+        $s = New-Scenario $case.Name
+        $previousDir = Join-Path $s.Dir $case.Previous
+        $link = Join-Path $s.Dir $case.Link
+        Assert-DataDirIsScratch $previousDir
+        $outside = New-Outside $s
+        if ($link -ne $previousDir) { Write-Fixture $previousDir 'exclusive' @('msime_user.db', 'config.toml') }
+        else { Write-Marker $outside 'exclusive' }
+        New-Junction $link $outside
+        $beforeOutside = Get-Snapshot $outside
+        $beforePrevious = Get-Snapshot $previousDir
+        $result = Invoke-Reinstall $previousDir $s.Data $s.Dir
+        Assert-LinkRefused $result $s.Name $link
+        Assert-Snapshot $beforeOutside (Get-Snapshot $outside) "$($s.Name) outside"
+        Assert-Snapshot $beforePrevious (Get-Snapshot $previousDir) "$($s.Name) previous"
+        $scenarioCount++
+    }
+
+    # 混用目录里用户自己的链接不归我们管，输入法要用的那几项才拦。
+    $s = New-Scenario 'link-in-shared-directory'
+    Assert-DataDirIsScratch $s.Data
+    $outside = New-Outside $s
+    Write-Fixture $s.Data 'legacy' @('msime_user.db', 'config.toml')
+    New-Junction (Join-Path $s.Data 'my-photos') $outside
+    $beforeOutside = Get-Snapshot $outside
+    $result = Invoke-Reinstall $s.Data $s.Data $s.Dir
+    Assert-That ($result['linkProblem'] -eq '') "$($s.Name): refused because of the user's own link: $($result['linkProblem'])"
+    Assert-ReinstallResult $result $s.Name $s.Data
+    New-Junction (Join-Path $s.Data 'models') $outside
+    $result = Invoke-Reinstall $s.Data $s.Data $s.Dir
+    Assert-LinkRefused $result $s.Name (Join-Path $s.Data 'models')
+    Assert-Snapshot $beforeOutside (Get-Snapshot $outside) "$($s.Name) outside"
+    $scenarioCount++
+
+    # 装好以后才放进来的链接：卸载只摘掉链接，不删它指向的内容。
+    foreach ($marker in 'exclusive', 'legacy') {
+        $s = New-Scenario "uninstall-link-$marker"
+        Assert-DataDirIsScratch $s.Data
+        $outside = New-Outside $s
+        Write-Fixture $s.Data $marker @('msime_user.db', 'config.toml')
+        foreach ($name in 'logs', 'assets', 'html', 'models') { New-Junction (Join-Path $s.Data $name) $outside }
+        $beforeOutside = Get-Snapshot $outside
+        Install-Probe $s.App $s.Dir
+        $state = Invoke-SilentUninstall $s.App $s.Data '' $s.Dir
+        Assert-UninstallState $state $s.Name 'False' 'True' $s.Data
+        Assert-That (-not (Test-Path -LiteralPath $s.Data)) "$($s.Name): the data directory was not removed"
+        Assert-Snapshot $beforeOutside (Get-Snapshot $outside) "$($s.Name) outside"
+        $scenarioCount++
+    }
 
     $s = New-Scenario 'decide-interactive-exclusive-answer-no'
     $target = Join-Path $s.Dir 'data'

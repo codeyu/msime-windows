@@ -512,6 +512,8 @@ begin
   end;
 end;
 
+#include "data_dir_links.iss"
+
 { 返回空串表示这个路径可以用；否则返回要展示给用户的原因。}
 function DataDirRejectionReason(const Directory: String): String;
 var
@@ -969,6 +971,37 @@ begin
   Result := IsShippedAppDataItem(FileName) or IsRuntimeAppDataItem(FileName) or IsRetiredAppDataItem(FileName);
 end;
 
+{ 数据目录里有链接就不装，返回要展示的原因。不看上级目录：有人用链接把整个 AppData 挪到了别的盘，
+  那不是数据目录里的东西能指出去的。只有旧标记的目录里混着用户自己的文件（#537），只看输入法用的那几项。}
+function DataDirLinkProblem(const Directory: String): String;
+var
+  FindRec: TFindRec;
+  Link: String;
+begin
+  Result := '';
+  if not DirExists(Directory) then
+    exit;
+  Link := '';
+  if IsLink(Directory) or OwnsDataDirExclusively(Directory) then
+    Link := FirstLinkIn(Directory)
+  else if FindFirst(AddBackslash(Directory) + '*', FindRec) then
+  begin
+    try
+      repeat
+        if IsPreservedAppDataItem(FindRec.Name) or IsKnownAppDataItem(FindRec.Name) then
+          Link := FirstLinkIn(AddBackslash(Directory) + FindRec.Name);
+      until (Link <> '') or (not FindNext(FindRec));
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+  if Link <> '' then
+    Result :=
+      '数据目录里有指向别处的链接：' + Link + #13#10 + #13#10 +
+      '安装程序有管理员权限，跟着它会改到别处的文件，所以没有继续安装，现有数据没有改动。' +
+      '请先把它换回普通文件夹，再重新运行安装程序。';
+end;
+
 { 旧版把模型随包装在数据目录根下，现在改由设置页按需下载，Server 只认 models\<ModelDir>\。
   根下那份和设置页下载的是同一个发布文件，在清理把它当退役文件删掉之前挪过去，升级用户就不用重下
   （下载走 GitHub，不少用户连不上）。校验和对不上、或新位置已有文件时什么都不做，留给清理删。
@@ -1107,6 +1140,7 @@ end;
 procedure EnsureImeUserDataDir;
 var
   AppDataPath: String;
+  Recurse: String;
   Restricted: Boolean;
   ResultCode: Integer;
 begin
@@ -1120,9 +1154,17 @@ begin
   AppDataPath := GetDataDir('');
   ForceDirectories(AppDataPath);
   Restricted := RestrictDataDir(AppDataPath, InstallingUserSid, OwnsDataDirExclusively(AppDataPath));
+  { /T 会穿过链接改到外面。PrepareToInstall 已经拦过一次，这里在用之前再看一眼；
+    有链接就只改目录本身，子项靠继承跟上，继承不会穿过链接。}
+  Recurse := ' /T';
+  if FirstLinkIn(AppDataPath) <> '' then
+  begin
+    Log('The data directory contains a link; the integrity level is set on the directory only.');
+    Recurse := '';
+  end;
   Exec(
     ExpandConstant('{sys}\icacls.exe'),
-    '"' + AppDataPath + '" /setintegritylevel (OI)(CI)M /T /C /Q',
+    '"' + AppDataPath + '" /setintegritylevel (OI)(CI)M' + Recurse + ' /C /Q',
     '',
     SW_HIDE,
     ewWaitUntilTerminated,
@@ -1236,6 +1278,12 @@ end;
   skins 里分不清哪些是外部皮肤、哪些是别人的东西，宁可留下。}
 procedure DeleteKnownAppDataDir(const ItemPath, FileName: String);
 begin
+  { 只摘掉链接，不删它指向的内容。}
+  if IsLink(ItemPath) then
+  begin
+    RemoveDir(ItemPath);
+    exit;
+  end;
   if CompareText(FileName, 'skins') = 0 then
   begin
     { 只删空目录。}
@@ -1265,6 +1313,11 @@ var
 begin
   if (Directory = '') or (not DirExists(Directory)) then
     exit;
+  if IsLink(Directory) then
+  begin
+    Log('Data directory ' + Directory + ' is a link; its target is left alone.');
+    exit;
+  end;
   if OwnsDataDirExclusively(Directory) then
   begin
     TryDeleteTree(Directory);
@@ -1305,7 +1358,7 @@ var
   FindRec: TFindRec;
   ItemPath: String;
 begin
-  if (Directory = '') or (not DirExists(Directory)) then
+  if (Directory = '') or (not DirExists(Directory)) or IsLink(Directory) then
     exit;
   Exclusive := OwnsDataDirExclusively(Directory);
   if (not Exclusive) and (not DataDirHasMarker(Directory)) then
@@ -1988,6 +2041,16 @@ begin
   { 静默安装不会走向导页，/DATADIR= 传进来的值在这里才第一次被检查，
     有别的文件时同样改用子目录。向导里选的值已经换过一次，这里再换是空操作。}
   DataDirValue := AdoptableDataDir(GetDataDir(''));
+  { 换了数据目录时会从上一处搬数据，robocopy /MOVE 会把链接那头的文件也搬走，两处都要查。
+    排在 DataDirRejectionReason 前面：它会往目录里试写一个文件。}
+  DataDirProblem := DataDirLinkProblem(GetDataDir(''));
+  if DataDirProblem = '' then
+    DataDirProblem := DataDirLinkProblem(ResolvePreviousDataDir);
+  if DataDirProblem <> '' then
+  begin
+    Result := DataDirProblem;
+    exit;
+  end;
   DataDirProblem := DataDirRejectionReason(GetDataDir(''));
   if DataDirProblem <> '' then
   begin

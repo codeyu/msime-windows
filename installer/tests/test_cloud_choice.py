@@ -22,6 +22,19 @@ class CloudChoiceTests(unittest.TestCase):
         self.assertIn("ConfigMigrationFailure(", migrate)
         self.assertIn("TranslationMigrationFailure(", migrate)
 
+    def test_links_are_refused_before_anything_is_written(self):
+        prepare = function_body("PrepareToInstall")
+        for directory in ("GetDataDir('')", "ResolvePreviousDataDir"):
+            check = prepare.index(f"DataDirLinkProblem({directory})")
+            for step in ("DataDirRejectionReason(", "StopImeProcesses;", "MigrateUserDataDir(", "BackupChangedBundledSkins"):
+                self.assertLess(check, prepare.index(step))
+
+    def test_recursive_integrity_level_is_dropped_when_there_is_a_link(self):
+        ensure = SCRIPT[SCRIPT.index("procedure EnsureImeUserDataDir;") :]
+        ensure = ensure[: ensure.index("\nend;")]
+        self.assertLess(ensure.index("FirstLinkIn(AppDataPath)"), ensure.index("/setintegritylevel"))
+        self.assertIn("(OI)(CI)M' + Recurse + ' /C /Q'", ensure)
+
     def test_conflict_is_rejected_on_the_data_dir_page(self):
         self.assertIn("ConfigMigrationProblem(", function_body("NextButtonClick"))
 
