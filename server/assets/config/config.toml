@@ -459,8 +459,9 @@ japanese_comma_period_paging = false
 japanese_bracket_candidates = false
 # 造词时按 Esc：true 只清掉还没选的拼音、保留已选的词，再按一次才整体取消（小狼毫风格）；false 直接整体取消
 escape_keeps_selected_word = false
-# 回车上屏英文时把该英文单词写入英文词库，下次可作为候选
-enter_learns_english_word = true
+# 回车上屏英文时把该英文单词写入英文词库，下次可作为候选。默认关闭：输入法认不出终端等处的密码提示，
+# 在那里打的纯字母密码也会被当成单词存下来
+enter_learns_english_word = false
 # 英文候选模式（Ctrl+Shift+E）下用空格、数字键或鼠标上屏英文候选后自动补一个空格；
 # 回车与标点上屏不补，数字开头或以撇号结尾的词也不补
 english_commit_with_space = true

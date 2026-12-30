@@ -2716,6 +2716,31 @@ TEST_CASE(settings_window_size_defaults_empty_and_round_trips)
     fs::remove_all(unique_root, ec);
 }
 
+TEST_CASE(enter_learning_english_words_defaults_off_and_upgrades_follow)
+{
+    const auto template_dir =
+        std::filesystem::path(MSIME_DEFAULT_CONFIG_PATH).parent_path().parent_path().parent_path();
+    for (const auto &path :
+         {std::filesystem::path(MSIME_DEFAULT_CONFIG_PATH), template_dir / "server/assets/config/config.toml"})
+    {
+        const auto parsed = toml::parse(ReadText(path));
+        REQUIRE(!parsed["input"]["enter_learns_english_word"].value_or(true));
+    }
+
+    // 隐私修正，没动过的老用户也要跟着关；自己关掉或在新版打开的保持原样。
+    const auto merged = [](const std::string &user, const std::string &baseline) {
+        const auto config = [](const std::string &value) {
+            return "[input]\nenter_learns_english_word = " + value + "\n";
+        };
+        return toml::parse(MergeConfigIntoTemplate(config("false"), config(user),
+                                                   config(baseline)))["input"]["enter_learns_english_word"]
+            .value_or(!(user == "true"));
+    };
+    REQUIRE(!merged("true", "true"));
+    REQUIRE(!merged("false", "true"));
+    REQUIRE(merged("true", "false"));
+}
+
 TEST_CASE(floating_toolbar_handwriting_defaults_off_in_both_templates)
 {
     std::ifstream input(MSIME_DEFAULT_CONFIG_PATH, std::ios::binary);

@@ -147,8 +147,8 @@ bool GrantsFullAccess(ACCESS_MASK mask)
 }
 
 // SetNamedSecurityInfoW 写入可继承 ACE 时会把它传播到整棵子树，目录下文件一多，每次启动都重写一遍
-// 就要花上百毫秒。已经授过权（安装器或上次启动）就不再写。
-bool HasUsersFullAccessAce(PACL dacl, PSID users_sid)
+// 就要花上百毫秒。已经有权限（继承来的也算）就不再写。文件上的 ACE 不带继承标志，只看是否生效。
+bool HasFullAccessAce(PACL dacl, PSID sid, bool is_directory)
 {
     ACL_SIZE_INFORMATION info{};
     if (!dacl || !GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation))
@@ -170,7 +170,7 @@ bool HasUsersFullAccessAce(PACL dacl, PSID users_sid)
             continue;
         }
         const auto *ace = static_cast<const ACCESS_ALLOWED_ACE *>(raw);
-        if (!EqualSid(const_cast<DWORD *>(&ace->SidStart), users_sid) || !GrantsFullAccess(ace->Mask))
+        if (!EqualSid(const_cast<DWORD *>(&ace->SidStart), sid) || !GrantsFullAccess(ace->Mask))
         {
             continue;
         }
@@ -184,7 +184,95 @@ bool HasUsersFullAccessAce(PACL dacl, PSID users_sid)
             inheritable = true;
         }
     }
-    return effective && inheritable;
+    return effective && (inheritable || !is_directory);
+}
+
+// 当前进程所属账户的 SID，放在 TOKEN_USER 缓冲区里；取不到时返回空缓冲区。
+std::vector<BYTE> QueryCurrentUserToken()
+{
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+    {
+        return {};
+    }
+    DWORD size = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+    std::vector<BYTE> buffer(size);
+    if (size == 0 || !GetTokenInformation(token, TokenUser, buffer.data(), size, &size))
+    {
+        buffer.clear();
+    }
+    CloseHandle(token);
+    return buffer;
+}
+
+bool IsUsersAllowAce(const ACE_HEADER *header, PSID users_sid)
+{
+    return header->AceType == ACCESS_ALLOWED_ACE_TYPE &&
+           EqualSid(const_cast<DWORD *>(&reinterpret_cast<const ACCESS_ALLOWED_ACE *>(header)->SidStart), users_sid);
+}
+
+enum class UsersAccess
+{
+    None,
+    Granted,
+    Unknown,
+};
+
+UsersAccess QueryUsersAccess(const std::wstring &path, PSID users_sid)
+{
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr,
+                              &descriptor) != ERROR_SUCCESS)
+    {
+        return UsersAccess::Unknown;
+    }
+    // 空 DACL 指针表示不设防，等于给了所有人。
+    UsersAccess result = dacl ? UsersAccess::None : UsersAccess::Granted;
+    for (DWORD index = 0; dacl && index < dacl->AceCount; ++index)
+    {
+        void *raw = nullptr;
+        if (GetAce(dacl, index, &raw) && IsUsersAllowAce(static_cast<const ACE_HEADER *>(raw), users_sid))
+        {
+            result = UsersAccess::Granted;
+        }
+    }
+    LocalFree(descriptor);
+    return result;
+}
+
+// 去掉直接写在 path 上的 Users 授权；继承来的跟着上级走，不在这里处理。
+bool RemoveExplicitUsersAccess(const std::wstring &path, PSID users_sid)
+{
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr,
+                              &descriptor) != ERROR_SUCCESS)
+    {
+        return false;
+    }
+    // descriptor 是系统给的副本，dacl 指在它里面，可以就地删。
+    bool changed = false;
+    for (DWORD index = dacl ? dacl->AceCount : 0; index-- > 0;)
+    {
+        void *raw = nullptr;
+        if (GetAce(dacl, index, &raw))
+        {
+            const auto *header = static_cast<const ACE_HEADER *>(raw);
+            if ((header->AceFlags & INHERITED_ACE) == 0 && IsUsersAllowAce(header, users_sid))
+            {
+                changed = DeleteAce(dacl, index) || changed;
+            }
+        }
+    }
+    if (changed)
+    {
+        SetNamedSecurityInfoW(const_cast<wchar_t *>(path.c_str()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr,
+                              nullptr, dacl, nullptr);
+    }
+    LocalFree(descriptor);
+    return QueryUsersAccess(path, users_sid) == UsersAccess::None;
 }
 
 bool HasMediumNoWriteUpLabel(const std::wstring &path, PSID medium_sid)
@@ -217,18 +305,20 @@ bool HasMediumNoWriteUpLabel(const std::wstring &path, PSID medium_sid)
     return found;
 }
 
-void ApplyUsersModifyAndMediumIntegrity(const std::wstring &path)
+// 只给当前账户授权。这里是输入记录和配置，同一台电脑上的其他账户不该读写。
+void ApplyOwnerAccessAndMediumIntegrity(const std::wstring &path, bool is_directory)
 {
-    PSID users_sid = nullptr;
-    if (ConvertStringSidToSidW(L"S-1-5-32-545", &users_sid))
+    std::vector<BYTE> user = QueryCurrentUserToken();
+    if (!user.empty())
     {
+        const PSID user_sid = reinterpret_cast<TOKEN_USER *>(user.data())->User.Sid;
         EXPLICIT_ACCESSW access{};
         access.grfAccessPermissions = GENERIC_ALL;
         access.grfAccessMode = GRANT_ACCESS;
-        access.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+        access.grfInheritance = is_directory ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
         access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
-        access.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-        access.Trustee.ptstrName = static_cast<LPWSTR>(users_sid);
+        access.Trustee.TrusteeType = TRUSTEE_IS_USER;
+        access.Trustee.ptstrName = static_cast<LPWSTR>(user_sid);
 
         PACL old_dacl = nullptr;
         PSECURITY_DESCRIPTOR descriptor = nullptr;
@@ -236,7 +326,7 @@ void ApplyUsersModifyAndMediumIntegrity(const std::wstring &path)
         if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &old_dacl,
                                   nullptr, &descriptor) == ERROR_SUCCESS)
         {
-            if (!HasUsersFullAccessAce(old_dacl, users_sid) &&
+            if (!HasFullAccessAce(old_dacl, user_sid, is_directory) &&
                 SetEntriesInAclW(1, &access, old_dacl, &new_dacl) == ERROR_SUCCESS)
             {
                 SetNamedSecurityInfoW(const_cast<wchar_t *>(path.c_str()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
@@ -245,7 +335,6 @@ void ApplyUsersModifyAndMediumIntegrity(const std::wstring &path)
             }
             LocalFree(descriptor);
         }
-        LocalFree(users_sid);
     }
 
     PSID medium_sid = nullptr;
@@ -275,7 +364,7 @@ void EnsureMediumIntegrityWritableDirectory(const std::wstring &path)
     std::error_code ec;
     std::filesystem::create_directories(path, ec);
     ClearReadOnlyAttribute(path);
-    ApplyUsersModifyAndMediumIntegrity(path);
+    ApplyOwnerAccessAndMediumIntegrity(path, true);
 }
 
 void EnsureMediumIntegrityWritableExistingPath(const std::wstring &path)
@@ -285,7 +374,7 @@ void EnsureMediumIntegrityWritableExistingPath(const std::wstring &path)
         return;
     }
     ClearReadOnlyAttribute(path);
-    ApplyUsersModifyAndMediumIntegrity(path);
+    ApplyOwnerAccessAndMediumIntegrity(path, false);
 }
 } // namespace
 
@@ -367,5 +456,44 @@ void ensure_ime_data_writable()
     {
         EnsureMediumIntegrityWritableExistingPath((std::filesystem::path(dir) / name).wstring());
     }
+}
+
+bool remove_users_access_below(const std::wstring &dir)
+{
+    PSID users_sid = nullptr;
+    if (!IsUsableAbsolutePath(dir) || !ConvertStringSidToSidW(L"S-1-5-32-545", &users_sid))
+    {
+        return false;
+    }
+    const UsersAccess root = QueryUsersAccess(dir, users_sid);
+    bool clean = root != UsersAccess::Unknown;
+    if (root == UsersAccess::None)
+    {
+        // 不跟随目录联接和符号链接：用户可能把 models 挪到别处再联接回来，那边的权限不归输入法管。
+        std::error_code error;
+        std::filesystem::recursive_directory_iterator it(dir, error);
+        const std::filesystem::recursive_directory_iterator end;
+        while (!error && it != end)
+        {
+            const std::wstring path = it->path().wstring();
+            const DWORD attributes = GetFileAttributesW(path.c_str());
+            if (attributes == INVALID_FILE_ATTRIBUTES)
+            {
+                clean = false;
+            }
+            else if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+            {
+                it.disable_recursion_pending();
+            }
+            else
+            {
+                clean = RemoveExplicitUsersAccess(path, users_sid) && clean;
+            }
+            it.increment(error);
+        }
+        clean = clean && !error;
+    }
+    LocalFree(users_sid);
+    return clean;
 }
 } // namespace CommonUtils

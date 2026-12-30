@@ -361,6 +361,8 @@ jobs:
         run: ./installer/tests/dictionary-build-failure.ps1
       - name: Test installing with and without the Wubi dictionary
         run: ./installer/tests/wubi-choice.ps1
+      - name: Test that the data directory is closed to other accounts
+        run: ./installer/tests/data-dir-access.ps1
       - name: Stop local packaging after failed component builds
         run: ./installer/tests/build-failures.ps1
       - name: Test local Server test entrypoints in a moved checkout

@@ -17,6 +17,9 @@ std::wstring get_ime_data_path_w();
 std::wstring get_ime_config_dir_w();
 std::wstring get_config_file_mutex_name();
 void ensure_ime_data_writable();
+// Removes grants to BUILTIN\Users that older versions wrote on the files and folders below dir. Does nothing when dir
+// itself is still open to that group (a shared or mixed directory). False when something could not be cleaned.
+bool remove_users_access_below(const std::wstring &dir);
 std::string get_local_appdata_path();
 std::string get_ime_data_path();
 std::string get_username();

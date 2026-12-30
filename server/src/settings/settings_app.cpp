@@ -1684,6 +1684,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_
     if (const int profile_result = input_method_install::RunRegisterProfileIfRequested(command_line);
         profile_result >= 0)
         return profile_result;
+    // Also run by the installer as the original user, after it has closed the data directory to other accounts. Not
+    // done by the elevated installer itself: icacls /T follows junctions, and the user can plant one in that directory.
+    if (command_line && wcscmp(command_line, L"--remove-shared-access") == 0)
+        return CommonUtils::remove_users_access_below(CommonUtils::get_ime_data_path_w()) ? 0 : 1;
     // The elevated half of the game-compat switch: write HKLM and exit, no window, no single-instance check.
     if (const int elevated_result = game_compat_name::RunElevatedApplyIfRequested(command_line); elevated_result >= 0)
         return elevated_result;

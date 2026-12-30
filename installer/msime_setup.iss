@@ -102,7 +102,8 @@ Name: "{#MyTsfRoot64}\{code:GetVersionDir}"
 Name: "{commonpf64}\metasequoiaime\server"
 ; 用户数据（词库、配置、皮肤、界面资源）。默认在 LocalAppData，安装时可以改到别的盘，
 ; 选择写进 HKLM 的 DataDir，Server / TSF DLL / 引擎三方都从那里读。
-Name: "{code:GetDataDir}"; Permissions: users-modify
+; 权限由 EnsureImeUserDataDir 收紧到安装它的账户，这里不能再给 users-modify。
+Name: "{code:GetDataDir}"
 ; 用户自己的辅助码方案放这里，Server 扫描后列进设置页，升级时保留。
 Name: "{code:GetDataDir}\helpcodes\custom"
 ; 用户自己的双拼方案（.toml）放这里，同样由 Server 扫描、升级时保留。
@@ -1087,9 +1088,26 @@ begin
   );
 end;
 
+#include "data_dir_access.iss"
+
+{ 旧版给所有用户开的权限直接写在子目录和配置文件上，改了目录本身也去不掉。以原用户身份去掉，
+  原因见 RestrictDataDir。}
+procedure RemoveSharedAccessAsUser;
+var
+  ErrorCode: Integer;
+begin
+  if not ShellExecAsOriginalUser(
+    '', ExpandConstant('{commonpf64}\metasequoiaime\server\{#MySettingsExeName}'),
+    '--remove-shared-access', '', SW_HIDE, ewWaitUntilTerminated, ErrorCode) then
+    Log('could not start the settings program to remove shared access: ' + IntToStr(ErrorCode))
+  else
+    Log('shared access removal exit code: ' + IntToStr(ErrorCode));
+end;
+
 procedure EnsureImeUserDataDir;
 var
   AppDataPath: String;
+  Restricted: Boolean;
   ResultCode: Integer;
 begin
   // Elevated setup writes {localappdata} as high integrity. Medium-IL Server
@@ -1101,14 +1119,7 @@ begin
   // copied there inherit the parent's ACL, which may not let a Medium-IL Server write them.
   AppDataPath := GetDataDir('');
   ForceDirectories(AppDataPath);
-  Exec(
-    ExpandConstant('{sys}\icacls.exe'),
-    '"' + AppDataPath + '" /grant *S-1-5-32-545:(OI)(CI)M /T /C /Q',
-    '',
-    SW_HIDE,
-    ewWaitUntilTerminated,
-    ResultCode
-  );
+  Restricted := RestrictDataDir(AppDataPath, InstallingUserSid, OwnsDataDirExclusively(AppDataPath));
   Exec(
     ExpandConstant('{sys}\icacls.exe'),
     '"' + AppDataPath + '" /setintegritylevel (OI)(CI)M /T /C /Q',
@@ -1117,6 +1128,9 @@ begin
     ewWaitUntilTerminated,
     ResultCode
   );
+  { 要等完整性级别放低之后：高完整性的文件，普通权限的设置程序改不动。}
+  if Restricted then
+    RemoveSharedAccessAsUser;
 end;
 
 procedure CreateWatchdogLogonTask;

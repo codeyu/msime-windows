@@ -123,7 +123,7 @@ bool IsReleaseVersion(const std::string &version);
 bool IsInstallerName(const std::string &name);
 
 // 下载目录：系统临时目录下按进程号命名的子目录。装机级的数据目录是中等完整性、
-// 对所有用户可写的，从那里拉起的 exe 在「校验完成」到「用户点 UAC」之间可能被同机
+// 当前用户的程序都能写的，从那里拉起的 exe 在「校验完成」到「用户点 UAC」之间可能被同机
 // 其他进程替换，所以安装包落在临时目录，再套一层进程唯一的子目录。
 std::filesystem::path DefaultDirectory();
 
