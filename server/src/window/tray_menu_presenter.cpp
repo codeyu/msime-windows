@@ -263,9 +263,11 @@ void TrayMenuPresenter::RebuildScene()
     auto schemeStack = std::make_shared<msimeui::StackPanel>(2.0f);
     const std::string currentScheme = GetConfiguredInputSchemeName();
     const bool showZhuyin = currentScheme == "zhuyin" || IsZhuyinDictionaryAvailable();
+    const bool showWubi = currentScheme == "wubi" || IsWubiDictionaryAvailable();
     for (const SchemeChoice &choice : kSchemeChoices)
     {
-        if (std::string_view(choice.name) == "zhuyin" && !showZhuyin)
+        const std::string_view name = choice.name;
+        if ((name == "zhuyin" && !showZhuyin) || (name == "wubi" && !showWubi))
         {
             continue;
         }

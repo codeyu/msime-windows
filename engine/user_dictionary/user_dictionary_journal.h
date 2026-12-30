@@ -40,6 +40,8 @@ DictionaryKind wubi_dictionary_kind(metasequoia::WubiProfile profile);
 bool is_wubi_kind(DictionaryKind kind);
 // msime.db 里这个种类的五笔码表；不是五笔种类时为 nullptr。
 const char *wubi_table(DictionaryKind kind);
+// 词库里有没有任何一版五笔码表；安装时可以不装。词库打不开时当作有，免得一次抖动就把五笔入口藏起来。
+bool has_wubi_table(const std::string &main_db_path);
 // 日志 user_dictionary_operations.dictionary 列里的种类名（pinyin、wubi、wubi98、wubixsj、quick、english）。
 const char *dictionary_kind_name(DictionaryKind kind);
 std::optional<DictionaryKind> dictionary_kind_from_name(const std::string &name);

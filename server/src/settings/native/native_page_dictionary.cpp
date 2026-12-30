@@ -1,4 +1,5 @@
 #include "settings/native/native_page_dictionary_panel.h"
+#include "config/ime_config.h"
 #include "settings/foreign_dictionary.h"
 
 #include "msimeui/DeviceResources.h"
@@ -420,8 +421,17 @@ VisualPtr BuildDictionaryPage(PageContext &context)
 
     // .dict-card
     auto cardBody = std::make_shared<Column>(0.0f);
-    auto tabs = std::make_shared<DictTabs>(
-        std::vector<std::wstring>{L"全拼词库", L"五笔词库", L"英文词库", L"字母词", L"日语词库"});
+    // 没装五笔词库时不显示它的标签；正用着五笔方案时留着，里面会说明怎么装。
+    std::vector<std::wstring> tabLabels{L"全拼词库"};
+    std::vector<std::string> tabDictionaries{"quanpin"};
+    if (IsWubiDictionaryAvailable() || context.model.GetString("input.schema") == "wubi")
+    {
+        tabLabels.push_back(L"五笔词库");
+        tabDictionaries.push_back("wubi");
+    }
+    tabLabels.insert(tabLabels.end(), {L"英文词库", L"字母词", L"日语词库"});
+    tabDictionaries.insert(tabDictionaries.end(), {"english", "latin", "japanese"});
+    auto tabs = std::make_shared<DictTabs>(std::move(tabLabels));
     cardBody->Add(tabs);
     panel->AddTo(*cardBody);
     auto card = std::make_shared<PageCard>(cardBody, PageCard::Style::DictCard, Thickness{});
@@ -448,9 +458,8 @@ VisualPtr BuildDictionaryPage(PageContext &context)
     // 五笔标签页管理「输入」页选的那一版码表（86 / 98 / 新世纪）：三版共用一个标签，词库 id 随配置走。
     SettingsModel *model = &context.model;
     const auto wubiDictionary = [model]() { return WubiDictionaryId(model->GetString("input.wubi_schema")); };
-    tabs->SetOnSelect([panel, wubiDictionary](size_t index) {
-        static const char *const kDictionaries[] = {"quanpin", "wubi", "english", "latin", "japanese"};
-        const std::string dictionary = kDictionaries[std::min<size_t>(index, std::size(kDictionaries) - 1)];
+    tabs->SetOnSelect([panel, wubiDictionary, tabDictionaries](size_t index) {
+        const std::string &dictionary = tabDictionaries[std::min<size_t>(index, tabDictionaries.size() - 1)];
         panel->SetDictionary(dictionary == "wubi" ? wubiDictionary() : dictionary);
     });
     std::weak_ptr<DictionaryPanel> weakPanel = panel;
@@ -497,7 +506,7 @@ VisualPtr BuildDictionaryPage(PageContext &context)
     exportTitle->SetMargin({0.0f, 0.0f, 0.0f, 14.0f});
     exportBody->Add(exportTitle);
     exportBody->Add(MakeExportRow(L"导出拼音用户词库", [panel]() { panel->Export("quanpin"); }, 62.0f, true));
-    // 三版五笔的用户词各记各的，各导各的；86 沿用原来的词库 id 和文件名。
+    // 三版五笔的用户词各记各的，各导各的；86 沿用原来的词库 id 和文件名。没装五笔词库时用户词仍在日志里，照样能导出。
     exportBody->Add(MakeExportRow(L"导出 86 五笔用户词库", [panel]() { panel->Export("wubi"); }, 62.0f, true));
     exportBody->Add(MakeExportRow(L"导出 98 五笔用户词库", [panel]() { panel->Export("wubi98"); }, 62.0f, true));
     exportBody->Add(MakeExportRow(L"导出新世纪五笔用户词库", [panel]() { panel->Export("wubixsj"); }, 62.0f, true));

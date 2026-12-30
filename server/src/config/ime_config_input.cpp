@@ -18,6 +18,8 @@
 #include "engine/contracts/paging_helpcode.h"
 #include "engine/core/data_path.h"
 #include "engine/core/wubi_profile.h"
+#include "engine/quanpin/quanpin_query.h"
+#include "engine/user_dictionary/user_dictionary_journal.h"
 #include "engine/zhuyin/zhuyin_dictionary.h"
 #include "engine/shuangpin/shuangpin_profile.h"
 #include <filesystem>
@@ -71,6 +73,11 @@ bool IsZhuyinDictionaryAvailable()
 {
     std::error_code ec;
     return std::filesystem::is_regular_file(metasequoia::data_file_path(metasequoia::zhuyin::kDefaultFilename), ec);
+}
+
+bool IsWubiDictionaryAvailable()
+{
+    return user_dictionary::has_wubi_table(quanpin::get_default_db_path());
 }
 
 std::string GetConfiguredCharacterSet()

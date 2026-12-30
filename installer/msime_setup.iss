@@ -185,7 +185,10 @@ Source: "{#MySourceRoot}\app_data\*"; DestDir: "{code:GetDataDir}"; \
 ; msime.db、english.db、others.db、dict_japanese.dat 以文本源进包（SQLite 页和索引压不动，这样小约 40 MB），
 ; 只在安装过程中用：解到 {tmp}，ssPostInstall 的 BuildDictionaries 还原进数据目录，安装程序退出时随 {tmp} 删掉。
 Source: "{#MySourceRoot}\dictionary_source\*"; DestDir: "{tmp}\dictionary_source"; \
-    Flags: ignoreversion deleteafterinstall
+    Excludes: "\msime-wubi.dump"; Flags: ignoreversion deleteafterinstall
+; 五笔码表单独一个文件，没勾选就不解出来，词库生成程序看不到它就不建五笔表（见 dictionary_page.iss）。
+Source: "{#MySourceRoot}\dictionary_source\msime-wubi.dump"; DestDir: "{tmp}\dictionary_source"; \
+    Flags: ignoreversion deleteafterinstall; Check: WubiSelected
 
 ; 用户配置只在首次安装时从出厂模板生成。升级时绝不覆盖已有 config.toml；
 ; Server 启动时再以 config.default.toml 合并：保留用户改过的值，带入新版新增项。
@@ -218,6 +221,12 @@ Root: HKLM; Subkey: "Software\Metasequoia\MetasequoiaIME"; \
 Root: HKLM; Subkey: "Software\Metasequoia\MetasequoiaIME"; \
     ValueType: string; ValueName: "DataDir"; ValueData: "{code:GetDataDir}"; \
     Flags: uninsdeletevalue
+#ifndef LightPackage
+; 装没装五笔词库，下次安装时作为默认选择。轻量包不换词库，也就不动它。
+Root: HKLM; Subkey: "Software\Metasequoia\MetasequoiaIME"; \
+    ValueType: string; ValueName: "WubiDictionary"; ValueData: "{code:WubiRegistryValue}"; \
+    Flags: uninsdeletevalue
+#endif
 
 [Code]
 const
@@ -247,6 +256,8 @@ var
   DataDirPage: TInputDirWizardPage;
   NetworkPage: TInputOptionWizardPage;
   CloudCandidatesIndex: Integer;
+  DictionaryPage: TInputOptionWizardPage;
+  WubiIndex: Integer;
   UserConfigExistedBeforeInstall: Boolean;
   DataDirAdoptedEmpty: Boolean;
   DictionaryBuildFailed: Boolean;
@@ -611,6 +622,7 @@ end;
 
 #ifndef LightPackage
 #include "cloud_page.iss"
+#include "dictionary_page.iss"
 #endif
 
 { 云候选是唯一一个装完就会联网的功能：输入过程中把当前拼写发给 Google 的 input-tools 服务。
@@ -636,7 +648,8 @@ begin
   DataDirPage.Buttons[0].OnClick := @DataDirBrowseClick;
 
 #ifndef LightPackage
-  CreateNetworkPage(DataDirPage.ID);
+  CreateDictionaryPage(DataDirPage.ID);
+  CreateNetworkPage(DictionaryPage.ID);
 #endif
 end;
 
@@ -722,6 +735,14 @@ begin
     exit;
   end;
 
+#ifndef LightPackage
+  if CurPageID = DictionaryPage.ID then
+  begin
+    Result := ConfirmDictionaryChoice;
+    exit;
+  end;
+#endif
+
   if (CurPageID = wpFinished) and (not WizardSilent) then
     LaunchInstalledComponents;
 end;
@@ -735,6 +756,12 @@ begin
   if CompareText(GetDataDir(''), ResolvePreviousDataDir) <> 0 then
     Result := Result + NewLine + NewLine +
       '现有数据将从这里迁移：' + NewLine + Space + ResolvePreviousDataDir;
+#ifndef LightPackage
+  if WubiSelected then
+    Result := Result + NewLine + NewLine + '五笔词库：安装'
+  else
+    Result := Result + NewLine + NewLine + '五笔词库：不安装';
+#endif
 end;
 
 // 本进程能直接访问的 TSF 根目录。Inno Setup 6 的 64 位模式下脚本函数不经重定向，
@@ -1510,7 +1537,7 @@ procedure KeepDictionarySource;
 var
   Source: String;
   Target: String;
-  Names: array[0..4] of String;
+  Names: array[0..5] of String;
   Index: Integer;
 begin
   Source := ExpandConstant('{tmp}\dictionary_source\');
@@ -1520,9 +1547,16 @@ begin
   Names[2] := 'others.dump';
   Names[3] := 'dict_japanese.tokens';
   Names[4] := 'dict_japanese.connection';
+  Names[5] := 'msime-wubi.dump';
   ForceDirectories(Target);
-  for Index := 0 to 4 do
+  for Index := 0 to 5 do
   begin
+    { 没选五笔词库时没有这个文件，Server 重建出来的词库也就不带五笔。上次留下的一并删掉，免得又建出来。}
+    if (Index = 5) and (not FileExists(Source + Names[Index])) then
+    begin
+      DeleteFile(AddBackslash(Target) + Names[Index]);
+      continue;
+    end;
     { 用复制不用移动：移过去的文件带着临时目录的权限，普通权限的 Server 可能读不了。}
     if not CopyFile(Source + Names[Index], AddBackslash(Target) + Names[Index], False) then
     begin

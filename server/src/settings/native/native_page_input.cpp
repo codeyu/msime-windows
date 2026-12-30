@@ -1156,6 +1156,9 @@ struct InputPage
     std::shared_ptr<Dropdown> modeSelect;
     std::shared_ptr<RadioGroup> schemeGroup = std::make_shared<RadioGroup>();
     std::shared_ptr<Hideable> zhuyinSchemeOption;
+    std::shared_ptr<Hideable> wubiSchemeOption;
+    // 安装程序换词库前会先关掉设置窗口，所以只在建页时查一次。
+    bool wubiInstalled = true;
     std::shared_ptr<RadioGroup> japaneseGroup = std::make_shared<RadioGroup>();
     std::shared_ptr<Dropdown> shuangpin;
     std::shared_ptr<Label> shuangpinDirectory;
@@ -1187,6 +1190,8 @@ struct InputPage
         show(quanpinSections, "quanpin");
         show(shuangpinSections, "shuangpin");
         show(wubiSections, "wubi");
+        if (wubiSchemeOption)
+            wubiSchemeOption->SetVisible(wubiInstalled || schema == "wubi");
         if (zhuyinSchemeOption)
             zhuyinSchemeOption->SetVisible(IsZhuyinDictionaryAvailable() || schema == "zhuyin");
         japaneseSection->SetVisible(japanese);
@@ -1537,7 +1542,11 @@ VisualPtr BuildInputPage(PageContext &context)
         });
         s->zhuyinSchemeOption = std::make_shared<Hideable>(
             Col({std::make_shared<Divider>(Divider::Kind::Option), OptionRow(zhuyin)}), IsZhuyinDictionaryAvailable());
-        auto options = OptionList({quanpin, shuangpin, wubi});
+        s->wubiInstalled = IsWubiDictionaryAvailable();
+        s->wubiSchemeOption = std::make_shared<Hideable>(
+            Col({std::make_shared<Divider>(Divider::Kind::Option), OptionRow(wubi)}), s->wubiInstalled);
+        auto options = OptionList({quanpin, shuangpin});
+        options->Add(s->wubiSchemeOption);
         options->Add(s->zhuyinSchemeOption);
         s->chineseSections.push_back(AddHideableSection(page, Card({MakeTitle(L"输入方案"), options})));
     }

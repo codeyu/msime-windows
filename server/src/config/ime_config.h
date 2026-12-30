@@ -359,6 +359,8 @@ SchemeType GetConfiguredActiveInputScheme();
 std::string GetConfiguredInputSchemeName();
 bool SetConfiguredInputScheme(const std::string &scheme);
 bool IsZhuyinDictionaryAvailable();
+// 安装时可以不装五笔词库。每次调用都要打开一次 msime.db。
+bool IsWubiDictionaryAvailable();
 std::string GetConfiguredInputMode();
 bool SetConfiguredInputMode(const std::string &mode);
 FanyImeMultilingualInput::Target GetConfiguredLanguageSwitchTarget();

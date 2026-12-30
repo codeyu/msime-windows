@@ -68,6 +68,8 @@ with sqlite3.connect(out / "english.db") as db:
 with sqlite3.connect(out / "msime.db") as db:
     db.execute("CREATE TABLE tbl_1_n(key TEXT, jp TEXT, value TEXT, weight INTEGER DEFAULT 0)")
     db.execute("INSERT INTO tbl_1_n VALUES ('ni', 'n', '你', 100)")
+    db.execute("CREATE TABLE wubi86(key TEXT, value TEXT, weight INTEGER)")
+    db.execute("INSERT INTO wubi86 VALUES ('wq', '你', 20)")
 with sqlite3.connect(out / "others.db") as db:
     db.execute("CREATE TABLE emoji(emoji TEXT NOT NULL, category TEXT NOT NULL)")
 strings = "あ亜".encode()
@@ -97,10 +99,14 @@ strings = "あ亜".encode()
         if (-not (Test-Path (Join-Path $installer $file))) { throw "Missing packaged file: $file" }
     }
     # 词库以文本源进包，安装时由 MetasequoiaImeDictionaryBuild.exe 还原；SQLite 文件本身不能再进 app_data。
-    foreach ($file in @('dictionary_source/msime.dump', 'dictionary_source/english.dump', 'dictionary_source/others.dump',
+    foreach ($file in @('dictionary_source/msime.dump', 'dictionary_source/msime-wubi.dump', 'dictionary_source/english.dump', 'dictionary_source/others.dump',
                          'dictionary_source/dict_japanese.tokens', 'dictionary_source/dict_japanese.connection',
                          'server_exe/MetasequoiaImeDictionaryBuild.exe')) {
         if (-not (Test-Path (Join-Path $installer $file))) { throw "Missing packaged file: $file" }
+    }
+    # 五笔可以不装：主导出里混进五笔表，取消勾选就没有用了。
+    if ([IO.File]::ReadAllText((Join-Path $installer 'dictionary_source/msime.dump')).Contains('wubi')) {
+        throw 'msime.dump must not carry the optional Wubi tables'
     }
     foreach ($file in @('msime.db', 'english.db', 'others.db', 'dict_japanese.dat')) {
         if (Test-Path (Join-Path $installer "app_data/$file")) { throw "Packaged the built dictionary file $file instead of its text source" }

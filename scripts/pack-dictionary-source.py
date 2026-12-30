@@ -16,6 +16,9 @@ SQLite 的页结构和索引压缩率很差，同样的内容按行写成文本�
 列编码每列一个字母：i 整数、t 文本、x 逐值带类型（首字母 n 空、i 整数、r 浮点、t 文本、b 十六进制 BLOB）。
 文本把 \\、TAB、\\n、\\r、NUL 转义成 \\\\、\\t、\\n、\\r、\\0。行按 rowid 顺序写出，还原后同权重的先后不变。
 
+msime.db 的五笔码表单独放进 msime-wubi.dump（格式同上，只有建表、数据、索引和它们的统计信息，没有 P 行），
+安装时没勾选五笔词库就不解出这个文件，还原程序据此不建五笔表。
+
 日文模型（MSJPDT1）拆成 dict_japanese.tokens（文本：头一行「MSIME-JP-DUMP 1」，第二行「矩阵边长 词条数 原文件 SHA-256」，
 其后每行「读音<TAB>表层<TAB>左 id<TAB>右 id<TAB>代价」）和 dict_japanese.connection（原样的 i16 小端连接矩阵）。
 还原程序按同样的规则重新打包，并核对 SHA-256 与原文件一致。
@@ -36,6 +39,9 @@ from contextlib import closing
 from pathlib import Path
 
 DATABASES = ("msime.db", "english.db", "others.db")
+# 与 engine/core/wubi_profile.h 的码表名一致。
+WUBI_TABLES = ("wubi86", "wubi98", "wubixsj")
+WUBI_DUMP = "msime-wubi.dump"
 JAPANESE = "dict_japanese.dat"
 JAPANESE_MAGIC = b"MSJPDT1\0"
 # 建表前要恢复的库级设置；page_size 与发布的库一致，user_version 是 english.db 的 schema 版本号。
@@ -81,16 +87,21 @@ def _has_rowid(connection: sqlite3.Connection, table: str) -> bool:
         return False
 
 
-def dump_database(path: Path, target: Path) -> int:
+def dump_database(path: Path, target: Path, only: tuple[str, ...] = (), skip: tuple[str, ...] = ()) -> int:
+    """导出一个库。only 只导出这些表，产出接在主导出之后还原的附加文件；skip 跳过这些表。"""
     rows_written = 0
+
+    def wanted(table: str) -> bool:
+        return table in only if only else table not in skip
+
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as connection, \
             target.open("w", encoding="utf-8", newline="\n") as out:
         out.write("MSIME-DB-DUMP 1\n")
-        for pragma in PRAGMAS:
+        for pragma in () if only else PRAGMAS:
             out.write(f"P\tPRAGMA {pragma}={connection.execute(f'PRAGMA {pragma}').fetchone()[0]}\n")
-        schema = connection.execute(
-            "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' "
-            "ORDER BY rowid").fetchall()
+        schema = [(kind, name, sql) for kind, name, table, sql in connection.execute(
+            "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL "
+            "AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY rowid") if wanted(table)]
         tables = [(name, sql) for kind, name, sql in schema if kind == "table"]
         for name, sql in tables:
             out.write(f"S\t{escape(sql)}\n")
@@ -113,8 +124,13 @@ def dump_database(path: Path, target: Path) -> int:
         # 统计信息原样搬过去，不在安装时重跑 ANALYZE：省时间，查询计划也与构建出的库一致。
         if connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'sqlite_stat1'").fetchone():
             # sqlite_stat1 不许直接 CREATE；ANALYZE sqlite_schema 只建出这张表，不扫用户表。
-            out.write("S\tANALYZE sqlite_schema\nS\tDELETE FROM sqlite_stat1\n")
-            for literals in connection.execute("SELECT quote(tbl), quote(idx), quote(stat) FROM sqlite_stat1 ORDER BY rowid"):
+            # 附加文件接着主导出还原，那时表已经建好，清空会丢掉主导出写回的统计。
+            if not only:
+                out.write("S\tANALYZE sqlite_schema\nS\tDELETE FROM sqlite_stat1\n")
+            for table, *literals in connection.execute(
+                    "SELECT tbl, quote(tbl), quote(idx), quote(stat) FROM sqlite_stat1 ORDER BY rowid"):
+                if not wanted(table):
+                    continue
                 out.write(f"S\t{escape(f'INSERT INTO sqlite_stat1 VALUES ({literals[0]}, {literals[1]}, {literals[2]})')}\n")
     return rows_written
 
@@ -158,8 +174,14 @@ def main() -> None:
         shutil.rmtree(args.target)
     args.target.mkdir(parents=True)
     for name in DATABASES:
-        rows = dump_database(args.out / name, args.target / f"{Path(name).stem}.dump")
+        skip = WUBI_TABLES if name == "msime.db" else ()
+        rows = dump_database(args.out / name, args.target / f"{Path(name).stem}.dump", skip=skip)
         print(f"{name}: {rows} 行")
+    # 产品锁的旧词库只有 86 一张表，所以不要求三张都在；一张都没有就是词库坏了，安装页的五笔选项会落空。
+    wubi_rows = dump_database(args.out / "msime.db", args.target / WUBI_DUMP, only=WUBI_TABLES)
+    if wubi_rows == 0:
+        raise ValueError(f"{args.out / 'msime.db'} 里没有五笔码表")
+    print(f"msime.db 五笔码表: {wubi_rows} 行")
     tokens = dump_japanese(args.out / JAPANESE, args.target / "dict_japanese.tokens",
                            args.target / "dict_japanese.connection")
     print(f"{JAPANESE}: {tokens} 个词条")

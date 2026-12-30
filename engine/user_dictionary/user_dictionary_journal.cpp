@@ -673,6 +673,19 @@ bool is_wubi_kind(DictionaryKind kind)
     return wubi_table(kind) != nullptr;
 }
 
+bool has_wubi_table(const std::string &main_db_path)
+{
+    auto db = open_database(main_db_path, SQLITE_OPEN_READONLY);
+    if (!db)
+        return true;
+    for (const auto kind : {DictionaryKind::Wubi, DictionaryKind::Wubi98, DictionaryKind::WubiXsj})
+    {
+        if (table_exists(db.get(), wubi_table(kind)))
+            return true;
+    }
+    return false;
+}
+
 const char *wubi_table(DictionaryKind kind)
 {
     switch (kind)
@@ -3034,7 +3047,7 @@ ReplayResult replay(const std::string &user_db_path, const std::string &main_db_
     // 调出来的 650 万。这时自动调频的行只在高过新出厂权重时写回，其余保留新权重，
     // 并把日志里的这一行改记成新权重，免得下次回放又写回旧值。用户手动加的词、在设置页
     // 亲手改的权重和删除照旧。
-    // 词库里有哪几张五笔表。还没有 98、新世纪表的旧词库上，这两版的日志行没有能写的表：计入 skipped，
+    // 词库里有哪几张五笔表。安装时没选五笔词库，或者是还没有 98、新世纪表的旧词库时，日志行没有能写的表：计入 skipped，
     // 行留在日志里，换上带这张表的词库后的那次回放再写，不能算失败让整批回滚、中止安装。
     std::vector<std::string> wubi_tables;
     for (const auto kind : {DictionaryKind::Wubi, DictionaryKind::Wubi98, DictionaryKind::WubiXsj})
@@ -3116,8 +3129,7 @@ ReplayResult replay(const std::string &user_db_path, const std::string &main_db_
         }
         const auto dictionary_kind = dictionary_kind_from_name(kind);
         const char *wubi = dictionary_kind ? wubi_table(*dictionary_kind) : nullptr;
-        if (wubi != nullptr && *dictionary_kind != DictionaryKind::Wubi &&
-            std::find(wubi_tables.begin(), wubi_tables.end(), wubi) == wubi_tables.end())
+        if (wubi != nullptr && std::find(wubi_tables.begin(), wubi_tables.end(), wubi) == wubi_tables.end())
         {
             ++result.skipped;
             continue;

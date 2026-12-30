@@ -275,7 +275,7 @@ TEST_CASE(UserDictionaryReplayIsIdempotentAcrossAllSettingsDictionaries)
     std::filesystem::remove_all(directory);
 }
 
-// 98、新世纪五笔的日志行写进各自的表；词库还没有那一版的表（旧词库）时那一行计入 skipped、
+// 三版五笔的日志行写进各自的表；词库没有那一版的表（安装时没选五笔，或旧词库）时那一行计入 skipped、
 // 留在日志里，不能算失败让整批回滚、中止安装。换上带这张表的词库后再回放就写进去。
 TEST_CASE(UserDictionaryReplayWritesEachWubiProfileAndSkipsMissingTables)
 {
@@ -287,7 +287,7 @@ TEST_CASE(UserDictionaryReplayWritesEachWubiProfileAndSkipsMissingTables)
     const auto english_path = directory / "english.db";
     {
         TestDatabase main_db(main_path);
-        main_db.exec("CREATE TABLE wubi86(key TEXT,value TEXT,weight INTEGER);");
+        main_db.exec("CREATE TABLE tbl_1_n(key TEXT,jp TEXT,value TEXT,weight INTEGER);");
         TestDatabase english_db(english_path);
         english_db.exec("CREATE TABLE english_words(word TEXT PRIMARY KEY,display TEXT);");
     }
@@ -298,7 +298,20 @@ TEST_CASE(UserDictionaryReplayWritesEachWubiProfileAndSkipsMissingTables)
     REQUIRE(user_dictionary::record_user_insert(test::Utf8(user_path), user_dictionary::DictionaryKind::WubiXsj, "wqcc",
                                                 "新世纪", 30));
 
+    // 安装时没选五笔词库：一张五笔表都没有，用过五笔的人升级也不能失败。
+    REQUIRE(!user_dictionary::has_wubi_table(test::Utf8(main_path)));
     auto replay = user_dictionary::replay(test::Utf8(user_path), test::Utf8(main_path), test::Utf8(english_path));
+    REQUIRE(replay.error.empty());
+    REQUIRE_EQ(replay.failed, 0);
+    REQUIRE_EQ(replay.applied, 0);
+    REQUIRE_EQ(replay.skipped, 3);
+
+    {
+        TestDatabase main_db(main_path);
+        main_db.exec("CREATE TABLE wubi86(key TEXT,value TEXT,weight INTEGER);");
+    }
+    REQUIRE(user_dictionary::has_wubi_table(test::Utf8(main_path)));
+    replay = user_dictionary::replay(test::Utf8(user_path), test::Utf8(main_path), test::Utf8(english_path));
     REQUIRE(replay.error.empty());
     REQUIRE_EQ(replay.failed, 0);
     REQUIRE_EQ(replay.applied, 1);

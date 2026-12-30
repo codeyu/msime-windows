@@ -46,7 +46,7 @@ $routines = @((Get-Routine 'KeepDictionarySource'), $build, (Get-Routine 'Replay
 $work = Join-Path ([IO.Path]::GetTempPath()) ('msime-dictionary-failure-' + [Guid]::NewGuid().ToString('N'))
 try {
     New-Item -ItemType Directory -Force -Path (Join-Path $work 'source') | Out-Null
-    $sources = @('msime.dump', 'english.dump', 'others.dump', 'dict_japanese.tokens', 'dict_japanese.connection')
+    $sources = @('msime.dump', 'english.dump', 'others.dump', 'dict_japanese.tokens', 'dict_japanese.connection', 'msime-wubi.dump')
     foreach ($name in $sources) { [IO.File]::WriteAllText((Join-Path $work "source/$name"), $name) }
 
     $probe = Join-Path $work 'probe.iss'
@@ -64,7 +64,8 @@ Uninstallable=no
 OutputDir=$work
 OutputBaseFilename=dictionary-failure-probe
 [Files]
-Source: "$work\source\*"; DestDir: "{tmp}\dictionary_source"; Flags: ignoreversion deleteafterinstall
+Source: "$work\source\*"; DestDir: "{tmp}\dictionary_source"; Excludes: "msime-wubi.dump"; Flags: ignoreversion deleteafterinstall
+Source: "$work\source\msime-wubi.dump"; DestDir: "{tmp}\dictionary_source"; Flags: ignoreversion deleteafterinstall; Check: WubiSelected
 [Code]
 var
   DictionaryBuildFailed: Boolean;
@@ -72,6 +73,11 @@ var
 function GetDataDir(Param: String): String;
 begin
   Result := GetEnv('MSIME_PROBE_DATA');
+end;
+
+function WubiSelected: Boolean;
+begin
+  Result := GetEnv('MSIME_PROBE_WUBI') <> '0';
 end;
 
 procedure StopProcess(const ImageName: String);
@@ -101,33 +107,43 @@ end;
     & (Resolve-Iscc) /Q $probe
     if ($LASTEXITCODE -ne 0) { throw 'ISCC failed to compile the dictionary failure probe' }
 
-    function Invoke-Probe([string]$Case, [string]$Tool) {
+    function Invoke-Probe([string]$Case, [string]$Tool, [string]$Wubi) {
         $data = Join-Path $work "data $Case"
         New-Item -ItemType Directory -Force -Path $data | Out-Null
         # 有用户词库时也不能去回放：没有词库可写。
         [IO.File]::WriteAllText((Join-Path $data 'msime_user.db'), 'journal')
+        # 更早一次失败的安装留下过五笔码表；这次没选五笔就要清掉，否则 Server 又会建出来。
+        New-Item -ItemType Directory -Force -Path (Join-Path $data $keptName) | Out-Null
+        [IO.File]::WriteAllText((Join-Path $data "$keptName/msime-wubi.dump"), 'stale')
         $env:MSIME_PROBE_DATA = $data
         $env:MSIME_PROBE_TOOL = $Tool
+        $env:MSIME_PROBE_WUBI = $Wubi
         try {
             $process = Start-Process (Join-Path $work 'dictionary-failure-probe.exe') -PassThru -ArgumentList @(
                 '/VERYSILENT', '/SUPPRESSMSGBOXES', "/LOG=`"$(Join-Path $work "$Case.log")`"")
             if (-not $process.WaitForExit(60000)) { $process.Kill($true); throw "$Case：探针没有结束" }
         } finally {
-            Remove-Item Env:MSIME_PROBE_DATA, Env:MSIME_PROBE_TOOL -ErrorAction SilentlyContinue
+            Remove-Item Env:MSIME_PROBE_DATA, Env:MSIME_PROBE_TOOL, Env:MSIME_PROBE_WUBI -ErrorAction SilentlyContinue
         }
         return $data
     }
 
     # 还原程序被隔离（文件不在）与运行后报错，两种失败都要走到最后并留下完整的文本源。
+    # 没选五笔词库时少一个文件，其余的照样要留下，不能当成残缺整个删掉。
     foreach ($case in @(
-            @{ Name = 'missing'; Tool = Join-Path $work 'quarantined.exe' },
-            @{ Name = 'failing'; Tool = Join-Path $env:SystemRoot 'System32\where.exe' })) {
-        $data = Invoke-Probe $case.Name $case.Tool
+            @{ Name = 'missing'; Tool = Join-Path $work 'quarantined.exe'; Wubi = '1' },
+            @{ Name = 'without-wubi'; Tool = Join-Path $work 'quarantined.exe'; Wubi = '0' },
+            @{ Name = 'failing'; Tool = Join-Path $env:SystemRoot 'System32\where.exe'; Wubi = '1' })) {
+        $data = Invoke-Probe $case.Name $case.Tool $case.Wubi
         if (-not (Test-Path -LiteralPath (Join-Path $data 'continued-failed.txt'))) {
             throw "$($case.Name)：词库生成失败后，安装没有继续后面的步骤"
         }
         foreach ($name in $sources) {
             $kept = Join-Path $data "$keptName/$name"
+            if ($name -eq 'msime-wubi.dump' -and $case.Wubi -eq '0') {
+                if (Test-Path -LiteralPath $kept) { throw "$($case.Name)：没选五笔却留下了五笔码表" }
+                continue
+            }
             if (-not (Test-Path -LiteralPath $kept) -or [IO.File]::ReadAllText($kept) -ne $name) {
                 throw "$($case.Name)：没有把 $name 留给 Server"
             }

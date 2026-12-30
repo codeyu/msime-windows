@@ -2,6 +2,7 @@
 #include "tests/includes/test_utf8_path.h"
 
 #include "engine/core/data_path.h"
+#include "engine/user_dictionary/user_dictionary_journal.h"
 #include "session/dictionary_recovery.h"
 
 #include <sqlite3.h>
@@ -135,6 +136,26 @@ TEST_CASE(dictionary_recovery_rebuilds_from_the_source_the_installer_kept)
     REQUIRE(!fs::exists(source));
     REQUIRE(dictionary_recovery::DescribeForUser(result, dir.path()).empty());
     REQUIRE(dictionary_recovery::RecoverMainDictionary(dir.path(), ToolsDir()) == RecoveryResult::NotNeeded);
+}
+
+// 安装时没选五笔，留下的文本源里就没有 msime-wubi.dump：重建要跟着用户的选择，不能算失败。
+TEST_CASE(dictionary_recovery_rebuilds_wubi_tables_only_when_their_source_was_kept)
+{
+    const DataDir dir(L"wubi");
+    const fs::path database = dir.path() / L"msime.db";
+    KeepSource(dir.path());
+    REQUIRE(dictionary_recovery::RecoverMainDictionary(dir.path(), ToolsDir()) == RecoveryResult::Rebuilt);
+    REQUIRE(!user_dictionary::has_wubi_table(test::Utf8(database)));
+
+    fs::remove(database);
+    // 词库打不开时不能断言没装五笔。
+    REQUIRE(user_dictionary::has_wubi_table(test::Utf8(database)));
+    Write(KeepSource(dir.path()) / L"msime-wubi.dump", "MSIME-DB-DUMP 1\n"
+                                                       "S\tCREATE TABLE wubi86(key TEXT, value TEXT, weight INTEGER)\n"
+                                                       "T\twubi86\ttti\t1\nwq\t你\t20\n"
+                                                       "S\tCREATE INDEX idx_wubi86_key ON wubi86(key)\n");
+    REQUIRE(dictionary_recovery::RecoverMainDictionary(dir.path(), ToolsDir()) == RecoveryResult::Rebuilt);
+    REQUIRE(user_dictionary::has_wubi_table(test::Utf8(database)));
 }
 
 TEST_CASE(dictionary_recovery_reports_what_it_cannot_repair)

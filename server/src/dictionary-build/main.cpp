@@ -321,22 +321,18 @@ void bind_field(sqlite3_stmt *statement, int index, char codec, std::string_view
         throw std::runtime_error(sqlite3_errmsg(sqlite3_db_handle(statement)));
 }
 
-void restore_database(const fs::path &dump, const fs::path &target, const std::string &label)
+// 把一个导出文件写进 db。loading 记录建表前的准备做过没有，跨文件共用：附加文件接在主导出之后、同一个事务里。
+void load_dump(Database &db, const fs::path &dump, bool &loading,
+               std::vector<std::pair<std::string, long long>> &tables)
 {
-    const auto started = std::chrono::steady_clock::now();
     const std::string text = read_file(dump);
     Lines lines(text);
     if (lines.expect() != "MSIME-DB-DUMP 1")
         throw std::runtime_error("not a dictionary dump: " + to_utf8(dump.wstring()));
 
-    fs::remove(target);
-    Database db(target);
-    bool loading = false;
-    std::vector<std::pair<std::string, long long>> tables;
     std::string sql;
     std::string buffer;
     std::string_view line;
-    long long total_rows = 0;
     while (lines.next(line))
     {
         if (line.size() < 2 || line[1] != '\t')
@@ -381,15 +377,27 @@ void restore_database(const fs::path &dump, const fs::path &target, const std::s
             statement.step_done();
         }
         tables.emplace_back(name, count);
-        total_rows += count;
     }
+}
+
+void restore_database(const std::vector<fs::path> &dumps, const fs::path &target, const std::string &label)
+{
+    const auto started = std::chrono::steady_clock::now();
+    fs::remove(target);
+    Database db(target);
+    bool loading = false;
+    std::vector<std::pair<std::string, long long>> tables;
+    for (const auto &dump : dumps)
+        load_dump(db, dump, loading, tables);
     if (!loading)
         throw std::runtime_error("dump has no schema");
     db.exec("COMMIT");
 
     // 核对每张表的行数，再改回发布的库用的回滚日志模式。sqlite_stat1 由导出文件原样写回，不重跑 ANALYZE。
+    long long total_rows = 0;
     for (const auto &[name, count] : tables)
     {
+        total_rows += count;
         Statement statement(db.handle(), "SELECT count(*) FROM " + quote_identifier(name));
         if (sqlite3_step(statement.get()) != SQLITE_ROW || sqlite3_column_int64(statement.get(), 0) != count)
             throw std::runtime_error(name + ": row count does not match the dump");
@@ -566,7 +574,17 @@ int run(int argc, wchar_t **argv)
         {
             const fs::path building = data_dir / (name.wstring() + L".building");
             built.push_back(building);
-            restore_database(source / dump, building, to_utf8(name.wstring()));
+            std::vector<fs::path> dumps{source / dump};
+            if (name == L"msime.db")
+            {
+                // 安装时没勾选五笔词库，安装程序就不解出这个文件；不建五笔表，引擎按缺表处理。
+                const fs::path wubi = source / L"msime-wubi.dump";
+                if (fs::exists(wubi))
+                    dumps.push_back(wubi);
+                else
+                    log_line("msime-wubi.dump is not in the source; building msime.db without the Wubi tables");
+            }
+            restore_database(dumps, building, to_utf8(name.wstring()));
         }
         const fs::path japanese = data_dir / L"dict_japanese.dat.building";
         built.push_back(japanese);

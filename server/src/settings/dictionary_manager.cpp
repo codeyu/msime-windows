@@ -903,7 +903,7 @@ bool LoadWubiCharCodes(sqlite3 *db, const WubiTable &wubi, Validation::WubiCharC
     return true;
 }
 
-// 还没带 98、新世纪表的旧词库里没有这一版的表：直接报出来，不把「no such table」原样丢给用户。
+// 安装时没选五笔词库，或旧词库还没带 98、新世纪表：直接报出来，不把「no such table」原样丢给用户。
 bool WubiTableExists(sqlite3 *db, const WubiTable &wubi)
 {
     std::string error;
@@ -913,7 +913,7 @@ bool WubiTableExists(sqlite3 *db, const WubiTable &wubi)
 
 std::string MissingWubiTableMessage(const WubiTable &wubi)
 {
-    return std::string("当前词库里没有") + wubi.label + "码表，请更新词库后再试";
+    return std::string("当前词库里没有") + wubi.label + "码表，请重新运行完整安装包并勾选「安装五笔词库」";
 }
 
 bool BoolValue(const json::object &obj, const char *key)
