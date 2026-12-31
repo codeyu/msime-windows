@@ -150,7 +150,7 @@ inline constexpr std::array<BoolConfigItem, static_cast<std::size_t>(BoolConfig:
     {BoolConfig::WubiFourCodeAutoCommit, "input", "wubi_four_code_auto_commit", true},
     {BoolConfig::WubiFifthCodeTopCommit, "input", "wubi_fifth_code_top_commit", true},
     {BoolConfig::EscapeKeepsSelectedWord, "input", "escape_keeps_selected_word", false},
-    {BoolConfig::EnterLearnsEnglishWord, "input", "enter_learns_english_word", true},
+    {BoolConfig::EnterLearnsEnglishWord, "input", "enter_learns_english_word", false},
     {BoolConfig::SmartPunctuation, "input", "smart_punctuation", false},
     {BoolConfig::SmartPunctuationSpaceConvert, "input", "smart_punctuation_space_convert", false},
     {BoolConfig::SmartPunctuationDirectDigit, "input", "smart_punctuation_direct_digit", false},

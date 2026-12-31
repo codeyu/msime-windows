@@ -38,6 +38,8 @@ Settings live in `%LOCALAPPDATA%\metasequoiaime\config.toml`. Learned word frequ
 
 **API tokens are stored in plain text in `config.toml`.** This differs from the other platforms — macOS and iOS use the Keychain, and Linux uses the desktop Secret Service — and it means anything able to read that file can read the tokens. Use provider tokens scoped to this purpose, and treat the file as a secret when backing up or syncing the profile directory.
 
+**Learning English words with Enter is off by default.** 设置 → 输入 → 回车上屏英文时入库 (`enter_learns_english_word`) stores English text you commit with Enter as a word. A terminal password prompt cannot be recognised as a password field, so with the setting on, a password made only of letters and typed there in Chinese mode would be stored in plain text.
+
 All of these files sit in the current user's profile and are protected only by that account's permissions.
 
 ## Uninstall

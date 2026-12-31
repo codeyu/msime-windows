@@ -1187,9 +1187,18 @@ TEST_CASE(typing_ctrl_digit_commits_the_gloss_of_that_row_not_of_the_highlighted
                  Global::DataFromServerMsgType::CommitExactText, L"first");
 }
 
-TEST_CASE(typing_shift_enter_learns_the_english_word_and_commits_it)
+TEST_CASE(typing_enter_commits_the_english_word_and_learns_it_only_when_turned_on)
 {
     const Typing typing;
+    // 默认不学：回车上屏的可能是密码。上屏本身照常。
+    Type(128, "abcxyz");
+    RequireReply(PressForReply(128, VK_RETURN, L'\r', FanyImeIpc::kModifierShift),
+                 Global::DataFromServerMsgType::CommitExactText, L"abcxyz");
+    Type(128, "abcxyz");
+    Press(128, VK_RETURN, L'\r');
+    REQUIRE(g_recorded.learned_english.empty());
+
+    REQUIRE(SetConfiguredBool(BoolConfig::EnterLearnsEnglishWord, true));
     Type(128, "abcxyz");
     RequireReply(PressForReply(128, VK_RETURN, L'\r', FanyImeIpc::kModifierShift),
                  Global::DataFromServerMsgType::CommitExactText, L"abcxyz");
