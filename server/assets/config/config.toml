@@ -79,7 +79,8 @@ english_candidate_translation_single_sense = false
 # 词典里的音标与释义由停靠在候选窗旁的 DR Dict 弹窗显示，见 [dr_dict].english_popup
 english_candidate_phonetics = false
 # 学习模式，可选："off", "ja", "en"。只查本机词库，不联网；开启时代替上面的译文设置
-#   ja -> 打中文时在候选旁标日语写法和假名（龟户 -> 亀戸; かめいど），取自 dict_japanese.dat
+#   ja -> 打中文时在候选旁标日语写法和假名（龟户 -> 亀戸; かめいど），取自 dict_japanese.dat；
+#         数据目录里有 learning_ja.tsv（中文<Tab>译词）时以它为准
 #   en -> 标英文释义，词库里有音标时一并显示
 learning_mode = "off"
 # 中文输入状态下输入恰好等于 emoji 关键词时显示 emoji 候选（排在候选项列表最后，不做前缀匹配）

@@ -3,6 +3,7 @@
 #include "config/value_config_items.h"
 #include "engine/contracts/assets/assets.h"
 #include "learning/japanese_glossary.h"
+#include "learning/word_translations.h"
 #include "typing/page_builder.h"
 #include "utils/common_utils.h"
 
@@ -19,6 +20,13 @@ void AdjustPageSettings(Mode mode, typing::PageSettings &settings)
         settings.chinese_phonetics = true;
         settings.english_phonetics = true;
     }
+}
+
+std::string JapaneseGloss(const WordTranslations &translations, const JapaneseGlossary &glossary, std::string_view word)
+{
+    if (const std::optional<std::string_view> listed = translations.Find(word))
+        return std::string(*listed);
+    return glossary.Find(word);
 }
 
 Mode CurrentMode()
@@ -41,15 +49,22 @@ void FillGlosses(std::vector<EnglishIme::TranslationResult> &results)
 {
     if (CurrentMode() != Mode::Japanese)
         return;
-    static const JapaneseGlossary glossary = [] {
-        JapaneseGlossary loaded;
-        loaded.Load(string_to_wstring(CommonUtils::get_ime_data_path() + "\\" + metasequoia::assets::japanese_model));
-        return loaded;
-    }();
+    struct Data
+    {
+        WordTranslations translations;
+        JapaneseGlossary glossary;
+        Data()
+        {
+            const std::wstring directory = CommonUtils::get_ime_data_path_w() + L"\\";
+            translations.Load(directory + kJapaneseWordListName);
+            glossary.Load(directory + string_to_wstring(metasequoia::assets::japanese_model));
+        }
+    };
+    static const Data data;
     for (EnglishIme::TranslationResult &result : results)
     {
         if (result.direction == EnglishIme::TranslationDirection::ChineseToEnglish && result.gloss.empty())
-            result.gloss = glossary.Find(result.key);
+            result.gloss = JapaneseGloss(data.translations, data.glossary, result.key);
     }
 }
 } // namespace learning

@@ -318,6 +318,8 @@ set(SRC_FILES
     "./src/learning/japanese_glossary.h"
     "./src/learning/learning_mode.cpp"
     "./src/learning/learning_mode.h"
+    "./src/learning/word_translations.cpp"
+    "./src/learning/word_translations.h"
     "./src/typing/annotations.cpp"
     "./src/typing/annotations.h"
     "./src/typing/candidate_merge.cpp"

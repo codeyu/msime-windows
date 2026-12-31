@@ -277,6 +277,7 @@ set(TEST_SOURCE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_page_builder.cpp"
     "${CMAKE_SOURCE_DIR}/src/learning/japanese_glossary.cpp"
     "${CMAKE_SOURCE_DIR}/src/learning/learning_mode.cpp"
+    "${CMAKE_SOURCE_DIR}/src/learning/word_translations.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_learning_mode.cpp"
     "${CMAKE_SOURCE_DIR}/src/typing/annotations.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_annotations.cpp"

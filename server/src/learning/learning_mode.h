@@ -15,6 +15,9 @@ struct PageSettings;
 // 主流程只在取翻译设置、发查询、收结果这几处问这里，关闭时所有函数都不改任何东西。
 namespace learning
 {
+class JapaneseGlossary;
+class WordTranslations;
+
 enum class Mode
 {
     Off,
@@ -63,6 +66,10 @@ constexpr std::string_view TargetLanguage(Mode mode, EnglishIme::TranslationDire
         return chinese_word ? "en" : "zh";
     return {};
 }
+
+// 译词表里有这个词就以它为准（包括「不标注」），没有才用同形词对照。
+std::string JapaneseGloss(const WordTranslations &translations, const JapaneseGlossary &glossary,
+                          std::string_view word);
 
 void AdjustPageSettings(Mode mode, typing::PageSettings &settings);
 

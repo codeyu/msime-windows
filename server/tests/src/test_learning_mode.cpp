@@ -1,5 +1,6 @@
 #include "learning/japanese_glossary.h"
 #include "learning/learning_mode.h"
+#include "learning/word_translations.h"
 #include "tests/includes/test_framework.h"
 #include "tests/includes/test_utf8_path.h"
 #include "typing/page_builder.h"
@@ -81,6 +82,31 @@ class ModelFile
   private:
     fs::path path_;
 };
+
+class WordListFile
+{
+  public:
+    explicit WordListFile(const std::string &content)
+        : path_(test::TempRoot() / (L"msime-learning-" + std::to_wstring(GetCurrentProcessId()) + L".tsv"))
+    {
+        std::ofstream(path_, std::ios::binary | std::ios::trunc) << content;
+    }
+    ~WordListFile()
+    {
+        std::error_code ignored;
+        fs::remove(path_, ignored);
+    }
+    WordListFile(const WordListFile &) = delete;
+    WordListFile &operator=(const WordListFile &) = delete;
+
+    std::wstring Path() const
+    {
+        return path_.wstring();
+    }
+
+  private:
+    fs::path path_;
+};
 } // namespace
 
 TEST_CASE(learning_mode_cycles_through_off_japanese_and_english)
@@ -123,11 +149,13 @@ TEST_CASE(japanese_glossary_finds_new_forms_by_their_simplified_spelling)
     REQUIRE(glossary.Load(file.Write({{"亀戸", "かめいど", kPlace, 4700},
                                       {"健康保険", "けんこうほけん", kNoun, 4600},
                                       {"弁当", "べんとう", kNoun, 4500},
+                                      {"最後", "さいご", kNoun, 3000},
                                       {"時々", "ときどき", kNoun, 2900}})));
     REQUIRE_EQ(glossary.Find("龟户"), std::string("亀戸; かめいど"));
     REQUIRE_EQ(glossary.Find("健康保险"), std::string("健康保険; けんこうほけん"));
     REQUIRE_EQ(glossary.Find("便当"), std::string("弁当; べんとう"));
     REQUIRE_EQ(glossary.Find("时时"), std::string("時々; ときどき"));
+    REQUIRE_EQ(glossary.Find("最后"), std::string("最後; さいご"));
     REQUIRE(glossary.Find("不存在的词").empty());
 }
 
@@ -163,4 +191,52 @@ TEST_CASE(japanese_glossary_rejects_a_missing_or_damaged_dictionary)
     REQUIRE(!glossary.Load(L"Z:\\msime-no-such-directory\\dict_japanese.dat"));
     REQUIRE(!glossary.Load(file.Write({{"時間", "じかん", kNoun, 1}}, 4)));
     REQUIRE_EQ(glossary.Size(), std::size_t{0});
+}
+
+TEST_CASE(word_translations_read_the_users_list)
+{
+    const WordListFile file("\xEF\xBB\xBF# 注释\r\n"
+                            "看到\t見える; 見かける; 目に入る\r\n"
+                            "\r\n"
+                            "快捷键\tショートカットキー\t多余的一列\n"
+                            "\t没有中文\n"
+                            "了\n"
+                            "手机\t携帯電話\n"
+                            "手机\tスマホ");
+    learning::WordTranslations translations;
+    REQUIRE(translations.Load(file.Path()));
+    REQUIRE_EQ(translations.Size(), std::size_t{5});
+    REQUIRE(translations.Find("看到") == "見える; 見かける; 目に入る");
+    REQUIRE(translations.Find("快捷键") == "ショートカットキー");
+    REQUIRE(translations.Find("手机") == "スマホ");
+    REQUIRE(translations.Find("了") == "");
+    REQUIRE(!translations.Find("看"));
+    REQUIRE(!translations.Find("# 注释"));
+    REQUIRE(!translations.Find(""));
+}
+
+TEST_CASE(word_translations_stay_empty_without_a_readable_list)
+{
+    learning::WordTranslations translations;
+    REQUIRE(!translations.Load(L"Z:\\msime-no-such-directory\\learning_ja.tsv"));
+    REQUIRE(!translations.Find("看到"));
+
+    const WordListFile not_utf8("\xBF\xB4\xB5\xBD\t\xD2\xEB\n");
+    REQUIRE(!translations.Load(not_utf8.Path()));
+    REQUIRE_EQ(translations.Size(), std::size_t{0});
+}
+
+TEST_CASE(japanese_gloss_prefers_the_users_list_to_shared_characters)
+{
+    const ModelFile model;
+    learning::JapaneseGlossary glossary;
+    REQUIRE(glossary.Load(model.Write(
+        {{"手紙", "てがみ", kNoun, 3000}, {"時間", "じかん", kNoun, 1}, {"健康保険", "けんこうほけん", kNoun, 4600}})));
+    const WordListFile file("手纸\tトイレットペーパー\n时间\n");
+    learning::WordTranslations translations;
+    REQUIRE_EQ(learning::JapaneseGloss(translations, glossary, "手纸"), std::string("手紙; てがみ"));
+    REQUIRE(translations.Load(file.Path()));
+    REQUIRE_EQ(learning::JapaneseGloss(translations, glossary, "手纸"), std::string("トイレットペーパー"));
+    REQUIRE(learning::JapaneseGloss(translations, glossary, "时间").empty());
+    REQUIRE_EQ(learning::JapaneseGloss(translations, glossary, "健康保险"), std::string("健康保険; けんこうほけん"));
 }
