@@ -9,6 +9,7 @@
 #include "defines/defines.h"
 #include "ipc/event_listener.h"
 #include "ipc/ipc.h"
+#include "config/bool_config_items.h"
 #include "window/hotkey_claim.h"
 #include "window/language_switch_hotkey_policy.h"
 #include "watchdog/watchdog_protocol.h"
@@ -26,6 +27,7 @@ std::atomic<int> g_caps_lock{0};
 // flag, but Windows toggles Caps Lock only on the first press.
 bool g_caps_key_held = false;
 FanyImeUi::LanguageSwitchHotkey g_language_switch_hotkey;
+FanyImeUi::LanguageSwitchHotkey g_learning_mode_hotkey{'L'};
 
 void PublishServerCapsLockState(int enabled)
 {
@@ -77,6 +79,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
     if (nCode == HC_ACTION && (wParam == WM_KEYUP || wParam == WM_SYSKEYUP))
     {
         g_language_switch_hotkey.OnKeyUp(reinterpret_cast<KBDLLHOOKSTRUCT *>(lParam)->vkCode);
+        g_learning_mode_hotkey.OnKeyUp(reinterpret_cast<KBDLLHOOKSTRUCT *>(lParam)->vkCode);
     }
 
     // When Alt is held, Windows normally reports the following non-system key
@@ -117,6 +120,24 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
             FanyNamedPipe::EnqueueLanguageSwitchHotkey(switch_target.client_id, switch_target.epoch);
         }
         if (language_switch.consume)
+        {
+            return 1;
+        }
+
+        // Ctrl+Alt+L 轮换学习模式（关闭、日语、英语），放行的条件和 Ctrl+Alt+Space 相同。
+        const auto learning_mode = g_learning_mode_hotkey.OnKeyDown(
+            p->vkCode, {ctrl, alt, shift, win},
+            [] {
+                return GetConfiguredBool(BoolConfig::ToggleLearningModeCtrlAltL)
+                           ? LanguageSwitchHotkeyTarget().client_id
+                           : 0;
+            },
+            [] { return IsHotKeyClaimed(MOD_CONTROL | MOD_ALT, 'L'); });
+        if (learning_mode.toggle_client != 0)
+        {
+            FanyNamedPipe::EnqueueLearningModeSwitch();
+        }
+        if (learning_mode.consume)
         {
             return 1;
         }

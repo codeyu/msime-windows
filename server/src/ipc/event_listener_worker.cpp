@@ -39,6 +39,7 @@
 #include "ipc/traditional_variant_choice_journal.h"
 #include "ipc/traditional_variant_expansion_policy.h"
 #include "window/window_hook.h"
+#include "learning/learning_mode.h"
 #include "session/input_cadence.h"
 #include "session/session_factory.h"
 #include "log/candidate_diag_log.h"
@@ -904,6 +905,16 @@ void WorkerThread()
             break;
         }
 
+        case TaskType::LearningModeSwitch: {
+            // 写配置会通知候选窗线程，它看到模式变了就重画当前页，这里只管切换和提示。
+            const learning::Mode mode = learning::SwitchToNextMode();
+            POINT anchor = Global::caret_anchor.Load();
+            if (!FanyImeUi::IsUsableCaretAnchor(anchor.x, anchor.y))
+                GetCursorPos(&anchor);
+            PostCaretStateBadge({std::wstring(learning::BadgeText(mode))}, anchor.x, anchor.y, true);
+            break;
+        }
+
         case TaskType::UiPinCandidate:
         case TaskType::UiDeleteCandidate:
         case TaskType::UiFixCandidatePosition:
@@ -1765,6 +1776,21 @@ void EnqueueLanguageSwitchHotkey(uint64_t client_id, uint64_t activation_epoch)
         task.type = TaskType::LanguageSwitchHotkey;
         task.client_id = client_id;
         task.activation_epoch = activation_epoch;
+        PushTaskLocked(std::move(task));
+    }
+    pipe_queueCv.notify_one();
+}
+
+void EnqueueLearningModeSwitch()
+{
+    if (!pipe_running)
+    {
+        return;
+    }
+    {
+        std::lock_guard lock(queueMutex);
+        Task task;
+        task.type = TaskType::LearningModeSwitch;
         PushTaskLocked(std::move(task));
     }
     pipe_queueCv.notify_one();

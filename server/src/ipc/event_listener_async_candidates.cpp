@@ -27,6 +27,7 @@
 #include "english/english_candidate_text_policy.h"
 #include "english/english_ime.h"
 #include "config/ime_config.h"
+#include "learning/learning_mode.h"
 #include "mixed/mixed_candidates.h"
 #include "utils/common_utils.h"
 #include "log/candidate_diag_log.h"
@@ -354,7 +355,7 @@ void ApplyCandidateTranslations(std::vector<EnglishIme::TranslationResult> resul
         // Merged results come from the cloud; an unmerged result carries the english.db
         // gloss unless it was empty and the cloud cache had to fill in.
         const bool from_dictionary = !merge && !gloss.empty();
-        if (gloss.empty() && !merge)
+        if (gloss.empty() && !merge && !learning::IsActive())
             gloss = SessionOutlets().async.LookupTranslationCache(result.key, result.direction);
         const std::string identity = TranslationIdentity({result.key, result.direction});
         if (!gloss.empty())

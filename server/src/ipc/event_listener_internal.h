@@ -89,7 +89,8 @@ void SetEnglishInputMode(bool enabled);
 void RememberClientStatusSnapshot(uint64_t client_id, int packed_state);
 void ForgetClientStatusSnapshot(uint64_t client_id);
 int RecallClientStatusSnapshot(uint64_t client_id);
-void PostCaretStateBadge(FanyImeUi::CaretStateBadge badge, int x, int y);
+// always_show：不受「光标旁状态提示」开关约束，用于没有别的可见反馈的切换。
+void PostCaretStateBadge(FanyImeUi::CaretStateBadge badge, int x, int y, bool always_show = false);
 
 void UpdateCloudInput(const std::string &input, uint64_t client_id = 0, uint64_t activation_epoch = 0);
 void UpdateEnglishInput(const std::string &input, uint64_t client_id = 0, uint64_t activation_epoch = 0,

@@ -96,6 +96,8 @@ void EnqueueCandidateUiExpand();
 void EnqueueDictionaryPreeditLookup();
 // Ctrl+Alt+Space：键盘钩子认出后排进工作线程，由它让该客户端走自己的语言切换路径。只投递任务，钩子回调里可以直接调。
 void EnqueueLanguageSwitchHotkey(uint64_t client_id, uint64_t activation_epoch);
+// Ctrl+Alt+L：键盘钩子认出后排进工作线程，由它切换学习模式并写配置。只投递任务。
+void EnqueueLearningModeSwitch();
 void EnqueuePipeSessionInvalidatedTask(uint64_t client_id, uint64_t invalidation_epoch);
 void EnqueueReloadInputSessionTask();
 void EnqueueEnsureInputSessionMatchesConfigTask();

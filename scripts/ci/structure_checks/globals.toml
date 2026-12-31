@@ -522,6 +522,14 @@ keep = "低级键盘钩子回调没有上下文参数"
 names = ["g_language_switch_hotkey"]
 
 [[group]]
+file = "server/src/window/window_hook.cpp"
+what = "Ctrl+Alt+L 切学习模式热键的按住状态"
+owner = "window_hook.cpp"
+writers = "LowLevelKeyboardProc"
+keep = "低级键盘钩子回调没有上下文参数"
+names = ["g_learning_mode_hotkey"]
+
+[[group]]
 file = "ui/src/DeviceResources.cpp"
 what = "D3D 设备的预热结果与最后错误"
 owner = "DeviceResources"

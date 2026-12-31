@@ -61,6 +61,15 @@ constexpr std::string_view Changed =
     "switch_language_ctrl = true\ntoggle_punctuation = \"Ctrl+Comma\"\n[general]\ncandidate_translations = true\n";
 } // namespace
 
+TEST_CASE(learning_mode_hands_the_gloss_keys_to_the_server)
+{
+    ScopedConfigDirectory directory;
+    directory.Load("[general]\ncandidate_translations = false\n");
+    REQUIRE(!BuildHostSettings().candidate_translations);
+    directory.Load("[general]\ncandidate_translations = false\nlearning_mode = \"ja\"\n");
+    REQUIRE(BuildHostSettings().candidate_translations);
+}
+
 TEST_CASE(host_settings_are_built_from_the_loaded_config)
 {
     ScopedConfigDirectory directory;

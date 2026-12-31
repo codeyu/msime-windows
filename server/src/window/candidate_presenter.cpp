@@ -30,6 +30,7 @@
 #include "window/ime_windows_internal.h"
 
 #include "msimeui/Controls.h"
+#include "learning/learning_mode.h"
 #include "msimeui/DeviceResources.h"
 #include "msimeui/Layout.h"
 #include "msimeui/Scene.h"
@@ -199,8 +200,8 @@ CandidatePresenter::SkinSelection CandidatePresenter::ReadSkinSelection()
     skin.preeditStyle = GetConfiguredCandidateWindowPreeditStyle();
     skin.englishFont = GetConfiguredCandidateEnglishFont();
     skin.fitContent = GetConfiguredCandidateWindowFitContent();
-    skin.translationFontActive =
-        GetConfiguredCandidateTranslationsEnabled() || GetConfiguredEnglishCandidateTranslationsEnabled();
+    skin.translationFontActive = learning::IsActive() || GetConfiguredCandidateTranslationsEnabled() ||
+                                 GetConfiguredEnglishCandidateTranslationsEnabled();
     skin.translationFont = GetConfiguredCandidateTranslationFont();
     skin.translationFontSize = GetConfiguredCandidateTranslationFontSize();
     skin.pageSize = GetConfiguredCandidatePageSize();

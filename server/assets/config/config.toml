@@ -78,6 +78,10 @@ english_candidate_translation_single_sense = false
 # 英文候选（英文候选模式与中文里混输的英文）显示音标（english.db 的 en_ipa），不依赖 english_candidate_translations；
 # 词典里的音标与释义由停靠在候选窗旁的 DR Dict 弹窗显示，见 [dr_dict].english_popup
 english_candidate_phonetics = false
+# 学习模式，可选："off", "ja", "en"。只查本机词库，不联网；开启时代替上面的译文设置
+#   ja -> 打中文时在候选旁标日语写法和假名（龟户 -> 亀戸; かめいど），取自 dict_japanese.dat
+#   en -> 标英文释义，词库里有音标时一并显示
+learning_mode = "off"
 # 中文输入状态下输入恰好等于 emoji 关键词时显示 emoji 候选（排在候选项列表最后，不做前缀匹配）
 emoji_mixed_input = false
 # 中文输入状态下显示颜文字前缀候选（排在 emoji 之后）
@@ -602,6 +606,8 @@ toggle_punctuation = "Ctrl+Period"
 # Only active in Chinese mode.
 toggle_character_set_ctrl_shift_f = true
 toggle_japanese_ctrl_shift_r = false
+# Ctrl + Alt + L 轮换学习模式（关闭 → 日语 → 英语），见 [general] learning_mode
+toggle_learning_mode_ctrl_alt_l = true
 # 双拼方案下 Shift + Enter 提交转换后的全拼；关闭后 Shift + Enter 按 Enter 处理（提交原始输入）
 commit_pinyin_shift_enter = true
 # 切换输入语言快捷键的目标：follow=默认语言↔英文（默认语言跟随输入页的输入模式），

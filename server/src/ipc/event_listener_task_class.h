@@ -41,6 +41,8 @@ enum class TaskType
     UiDictionaryPreeditLookup,
     // Ctrl+Alt+Space 切换语言，键盘钩子认出后投递。
     LanguageSwitchHotkey,
+    // Ctrl+Alt+L 切换学习模式，键盘钩子认出后投递。
+    LearningModeSwitch,
     ReloadInputSession,
     EnsureInputSessionMatchesConfig,
     ApplyCandidatePageSize,

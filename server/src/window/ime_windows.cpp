@@ -555,8 +555,9 @@ LRESULT CALLBACK WndProcCaretStateWindow(HWND hwnd, UINT message, WPARAM wParam,
         std::unique_ptr<CaretStateIndicator::ShowRequest> request(
             reinterpret_cast<CaretStateIndicator::ShowRequest *>(lParam));
         if (!request ||
-            !FanyImeUi::ShouldShowCaretStateIndicator(GetConfiguredCaretStateIndicatorEnabled(), IsImeActive(),
-                                                      request->uiLess, request->caret.x, request->caret.y) ||
+            !FanyImeUi::ShouldShowCaretStateIndicator(request->alwaysShow || GetConfiguredCaretStateIndicatorEnabled(),
+                                                      IsImeActive(), request->uiLess, request->caret.x,
+                                                      request->caret.y) ||
             IsForegroundD3DExclusiveFullscreen())
         {
             CaretStateIndicator::Hide(hwnd);

@@ -27,6 +27,7 @@
 #include "ipc/event_listener.h"
 #include "utils/ime_utils.h"
 #include "typing/published_composition.h"
+#include "config/value_config_items.h"
 #include "log/candidate_diag_log.h"
 #include "voice-input/voice_input_service.h"
 
@@ -277,7 +278,8 @@ std::string TranslationDisplaySignature()
                        GetConfiguredEnglishCandidateTranslationShowPos() ? '1' : '0',
                        GetConfiguredEnglishCandidateTranslationSingleSense() ? '1' : '0',
                        GetConfiguredCandidateTranslationPhonetics() ? '1' : '0',
-                       GetConfiguredEnglishCandidatePhonetics() ? '1' : '0'};
+                       GetConfiguredEnglishCandidatePhonetics() ? '1' : '0'} +
+           GetConfiguredChoice(ChoiceConfig::LearningMode);
 }
 
 struct ConfigSyncSnapshot

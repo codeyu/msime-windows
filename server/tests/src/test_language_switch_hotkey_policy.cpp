@@ -101,6 +101,16 @@ TEST_CASE(language_switch_hotkey_release_of_another_key_does_not_end_the_press)
     REQUIRE_EQ(keyboard.Down(kSpace, true, true).toggle_client, std::uint64_t{0});
 }
 
+TEST_CASE(language_switch_hotkey_with_another_key_leaves_space_alone)
+{
+    Keyboard keyboard{FanyImeUi::LanguageSwitchHotkey('L')};
+    REQUIRE(!keyboard.Down(kSpace, true, true).consume);
+    REQUIRE_EQ(keyboard.Down('L', true, true).toggle_client, std::uint64_t{7});
+    REQUIRE_EQ(keyboard.Down('L', true, true).toggle_client, std::uint64_t{0});
+    keyboard.Up('L');
+    REQUIRE_EQ(keyboard.Down('L', true, true).toggle_client, std::uint64_t{7});
+}
+
 TEST_CASE(language_switch_hotkey_yields_to_a_program_that_registered_the_chord)
 {
     Keyboard keyboard;

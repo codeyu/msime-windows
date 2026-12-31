@@ -29,6 +29,7 @@
 #include "utils/common_utils.h"
 #include "utils/dr_dict_dock.h"
 #include "utils/process_priority.h"
+#include "learning/learning_mode.h"
 #include "utils/single_instance.h"
 #include "session/dictionary_recovery.h"
 #include "session/session_factory.h"
@@ -244,6 +245,7 @@ int CALLBACK WinMain(_In_ HINSTANCE hInstance, _In_ HINSTANCE /*hPrevInstance*/,
             FanyNamedPipe::EnqueueEnglishCandidates(std::move(candidates), input, generation);
         },
         [](std::vector<EnglishIme::TranslationResult> results, uint64_t generation) {
+            learning::FillGlosses(results);
             FanyNamedPipe::EnqueueCandidateTranslations(std::move(results), generation);
         });
     // 候选旁的音标（english.db 的 en_ipa）。

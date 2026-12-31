@@ -3,6 +3,7 @@
 #include "config/host_setting_keys.h"
 #include "config/ime_config.h"
 #include "config/ime_config_internal.h"
+#include "config/value_config_items.h"
 
 #include <algorithm>
 #include <mutex>
@@ -26,7 +27,11 @@ constexpr auto japanese_shortcut = &GetConfiguredJapaneseShortcutEnabled;
 constexpr auto commit_pinyin_shift_enter = &GetConfiguredPinyinCommitShortcutEnabled;
 constexpr auto dr_dict_enabled = &GetConfiguredDrDictEnabled;
 constexpr auto dr_dict_lookup_candidate = &GetConfiguredDrDictLookupCandidateHotkeySwitch;
-constexpr auto candidate_translations = &GetConfiguredCandidateTranslationsEnabled;
+// 学习模式也在候选旁标译文，Ctrl+Enter / Ctrl+数字 同样要交给 Server。
+bool candidate_translations()
+{
+    return GetConfiguredCandidateTranslationsEnabled() || GetConfiguredChoice(ChoiceConfig::LearningMode) != "off";
+}
 constexpr auto english_candidate_translations = &GetConfiguredEnglishCandidateTranslationsEnabled;
 constexpr auto tab_jumps_out_of_pair = &GetConfiguredTabJumpsOutOfPairEnabled;
 constexpr auto numpad_types_digits = &GetConfiguredNumpadTypesDigitsEnabled;

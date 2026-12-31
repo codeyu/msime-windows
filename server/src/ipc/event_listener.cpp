@@ -48,6 +48,7 @@
 #include "log/candidate_diag_log.h"
 #include "ipc/event_listener_internal.h"
 #include "ipc/candidate_render_sync.h"
+#include "learning/learning_mode.h"
 #include "ai/jev_candidate_policy.h"
 
 using namespace event_listener_detail;
@@ -66,6 +67,8 @@ namespace event_listener_detail
 {
 std::string TranslationTargetLanguage(EnglishIme::TranslationDirection direction)
 {
+    if (const std::string_view learned = learning::TargetLanguage(learning::CurrentMode(), direction); !learned.empty())
+        return std::string(learned);
     return direction == EnglishIme::TranslationDirection::EnglishToChinese
                ? GetConfiguredTranslation()->english_target_language
                : GetConfiguredTencentTmt().target_language;
@@ -78,6 +81,8 @@ std::string TranslationIdentity(const EnglishIme::TranslationQuery &query)
 
 bool CandidateTranslationsEnabledFor(EnglishIme::TranslationDirection direction)
 {
+    if (!learning::TargetLanguage(learning::CurrentMode(), direction).empty())
+        return true;
     return direction == EnglishIme::TranslationDirection::EnglishToChinese
                ? GetConfiguredEnglishCandidateTranslationsEnabled()
                : GetConfiguredCandidateTranslationsEnabled();
@@ -85,7 +90,8 @@ bool CandidateTranslationsEnabledFor(EnglishIme::TranslationDirection direction)
 
 bool AnyCandidateTranslationsEnabled()
 {
-    return GetConfiguredCandidateTranslationsEnabled() || GetConfiguredEnglishCandidateTranslationsEnabled();
+    return learning::IsActive() || GetConfiguredCandidateTranslationsEnabled() ||
+           GetConfiguredEnglishCandidateTranslationsEnabled();
 }
 
 bool IsCandidateSubPageActive()
@@ -509,12 +515,13 @@ int RecallClientStatusSnapshot(uint64_t client_id)
 
 // Caret-badge events are presentation only. They never touch the toolbar or
 // the status snapshot: StatusSnapshot remains the single source of mode state.
-void PostCaretStateBadge(FanyImeUi::CaretStateBadge badge, int x, int y)
+void PostCaretStateBadge(FanyImeUi::CaretStateBadge badge, int x, int y, bool always_show)
 {
     const HWND hwnd = SessionOutlets().window.CaretStateWindow();
     if (!hwnd || !FanyImeUi::IsUsableCaretAnchor(x, y))
         return;
-    auto *request = new (std::nothrow) CaretStateIndicator::ShowRequest{std::move(badge), POINT{x, y}, IsUiLessMode()};
+    auto *request =
+        new (std::nothrow) CaretStateIndicator::ShowRequest{std::move(badge), POINT{x, y}, IsUiLessMode(), always_show};
     if (request &&
         !SessionOutlets().window.PostWindowMessage(hwnd, WM_SHOW_CARET_STATE, 0, reinterpret_cast<LPARAM>(request)))
         delete request;

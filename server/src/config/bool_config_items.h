@@ -98,6 +98,7 @@ enum class BoolConfig : std::size_t
     PagingHelpcodePageUpDown,
     LookupPreeditCtrlAltEnter,
     EnglishPopup,
+    ToggleLearningModeCtrlAltL,
     StatisticsEnabled,
     SettingsRememberWindowSize,
     Count
@@ -213,6 +214,7 @@ inline constexpr std::array<BoolConfigItem, static_cast<std::size_t>(BoolConfig:
     {BoolConfig::PagingHelpcodePageUpDown, "helpcode", "paging_helpcode_page_up_down", false},
     {BoolConfig::LookupPreeditCtrlAltEnter, "dr_dict", "lookup_preedit_ctrl_alt_enter", false},
     {BoolConfig::EnglishPopup, "dr_dict", "english_popup", true},
+    {BoolConfig::ToggleLearningModeCtrlAltL, "keybindings", "toggle_learning_mode_ctrl_alt_l", true},
     // 本机输入统计，默认关闭。关闭是整个统计链路的门控：线程收到帧也只丢弃，
     // 不会创建 stats.db，这是隐私契约里可观察的那一半。
     {BoolConfig::StatisticsEnabled, "statistics", "enabled", false},

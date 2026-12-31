@@ -1001,6 +1001,17 @@ VisualPtr BuildShortcutPage(PageContext &context)
         page.AddRaw(FlatCard(column), kPageGap);
     }
 
+    {
+        auto column = std::make_shared<Column>(0.0f);
+        column->Add(Heading(L"学习模式", L"打中文时在候选旁标出日语写法和假名，或英文释义；只查本机词库，不联网"));
+        column->Add(Options({BindCheck(context, L"Ctrl + Alt + L 轮换：关闭 → 日语 → 英语",
+                                       "keybindings.toggle_learning_mode_ctrl_alt_l")}));
+        column->Add(RowList({std::make_shared<ShortcutRow>(
+            RowLabel(L"当前模式"), BindDropdown(context, "general.learning_mode",
+                                                Options({{"off", L"关闭"}, {"ja", L"日语"}, {"en", L"英语"}})))}));
+        page.AddRaw(FlatCard(column), kPageGap);
+    }
+
     // 切换输入语言
     {
         auto column = std::make_shared<Column>(0.0f);

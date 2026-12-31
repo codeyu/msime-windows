@@ -114,6 +114,7 @@ TEST_CASE(task_classification_covers_every_task_type)
         {TaskType::UiExpandCandidates, TaskClass::UserAction},
         {TaskType::UiDictionaryPreeditLookup, TaskClass::Foreground},
         {TaskType::LanguageSwitchHotkey, TaskClass::Foreground},
+        {TaskType::LearningModeSwitch, TaskClass::UserAction},
         {TaskType::ReloadInputSession, TaskClass::Foreground},
         {TaskType::EnsureInputSessionMatchesConfig, TaskClass::Foreground},
         {TaskType::ApplyCandidatePageSize, TaskClass::Maintenance},

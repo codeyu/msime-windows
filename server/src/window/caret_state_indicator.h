@@ -16,6 +16,8 @@ struct ShowRequest
     POINT caret;
     // Captured on the worker thread, which owns the UILess session state.
     bool uiLess = false;
+    // Shown even when the user has the caret badge switched off.
+    bool alwaysShow = false;
 };
 
 bool IsShown();

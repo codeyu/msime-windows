@@ -44,6 +44,7 @@
 #include "engine/local_modes/v_mode_query.h"
 #include "engine/contracts/japanese_bracket_candidates.h"
 #include "engine/shuangpin/shuangpin_profile.h"
+#include "learning/learning_mode.h"
 #include "mixed/date_time_candidates.h"
 #include "log/candidate_diag_log.h"
 
@@ -74,7 +75,11 @@ bool CanonicalTranslationQuery(const WordItem &item, EnglishIme::TranslationQuer
 // 只认开关打开的那一边：英文候选的译文由英文候选那边的开关管，中文里混输的英文也一样。
 bool BuildTranslationQuery(const WordItem &item, EnglishIme::TranslationQuery &query)
 {
-    return CanonicalTranslationQuery(item, query) && CandidateTranslationsEnabledFor(query.direction);
+    if (!CanonicalTranslationQuery(item, query) || !CandidateTranslationsEnabledFor(query.direction))
+        return false;
+    // 学习模式只查本机词库，查不到也不发给在线翻译。
+    query.online_allowed = query.online_allowed && !learning::IsActive();
+    return true;
 }
 
 // 快捷短语混进全拼/双拼的普通候选：按整串编码精确匹配，只在输入是纯小写字母、不在造词、光标前缀
@@ -299,6 +304,7 @@ typing::PageSettings CurrentPageSettings()
                               TranslationTargetLanguage(EnglishIme::TranslationDirection::EnglishToChinese)};
     settings.english_phonetics = GetConfiguredEnglishCandidatePhonetics();
     settings.chinese_phonetics = GetConfiguredCandidateTranslationPhonetics();
+    learning::AdjustPageSettings(learning::CurrentMode(), settings);
     settings.v_mode_composition = !typing::Session().english_input_mode() &&
                                   IsVModeCompositionActive(typing::Session().composition().raw_input_with_cases);
     settings.expand_panel_open = Global::candidate_expand_panel_open.load(std::memory_order_acquire);

@@ -4,9 +4,14 @@
 
 namespace FanyImeUi
 {
+// Ctrl+Alt 加一个主键的切换类热键，默认主键是空格（切换语言）。
 class LanguageSwitchHotkey
 {
   public:
+    explicit constexpr LanguageSwitchHotkey(std::uint32_t key = kSpace) : key_(key)
+    {
+    }
+
     struct Modifiers
     {
         bool ctrl, alt, shift, win;
@@ -20,7 +25,7 @@ class LanguageSwitchHotkey
     template <class Target, class Claimed>
     Decision OnKeyDown(std::uint32_t vk, Modifiers modifiers, Target &&target, Claimed &&claimed)
     {
-        if (vk != kSpace)
+        if (vk != key_)
         {
             return {};
         }
@@ -44,7 +49,7 @@ class LanguageSwitchHotkey
 
     void OnKeyUp(std::uint32_t vk)
     {
-        if (vk == kSpace)
+        if (vk == key_)
         {
             taken_ = false;
         }
@@ -52,6 +57,7 @@ class LanguageSwitchHotkey
 
   private:
     static constexpr std::uint32_t kSpace = 0x20;
+    std::uint32_t key_;
     bool taken_ = false;
 };
 } // namespace FanyImeUi
