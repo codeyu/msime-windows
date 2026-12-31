@@ -1,4 +1,5 @@
 #include "clipboard/clipboard_history.h"
+#include "clipboard/clipboard_privacy.h"
 #include "utils/safe_file.h"
 #include "utils/common_utils.h"
 
@@ -9,6 +10,7 @@
 #include <atomic>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <mutex>
 #include <optional>
@@ -432,6 +434,34 @@ struct MonitorState
 
 MonitorState g_monitor;
 
+bool ClipboardHasFormat(const wchar_t *name)
+{
+    const UINT format = RegisterClipboardFormatW(name);
+    return format != 0 && IsClipboardFormatAvailable(format);
+}
+
+// 调用方已经打开剪贴板，和后面读文字是同一次打开，中间不会换成别的内容。
+ClipboardPrivacy::Marks ReadClipboardPrivacyMarks()
+{
+    ClipboardPrivacy::Marks marks;
+    marks.exclude_from_monitors = ClipboardHasFormat(ClipboardPrivacy::kExcludeFromMonitors);
+    marks.viewer_ignore = ClipboardHasFormat(ClipboardPrivacy::kViewerIgnore);
+    marks.history_mark_present = ClipboardHasFormat(ClipboardPrivacy::kCanIncludeInHistory);
+    if (!marks.history_mark_present)
+        return marks;
+    HANDLE data = GetClipboardData(RegisterClipboardFormatW(ClipboardPrivacy::kCanIncludeInHistory));
+    if (!data || GlobalSize(data) < sizeof(std::uint32_t))
+        return marks;
+    if (const void *locked = GlobalLock(data))
+    {
+        std::uint32_t value = 0;
+        std::memcpy(&value, locked, sizeof(value));
+        marks.history_value = value;
+        GlobalUnlock(data);
+    }
+    return marks;
+}
+
 void CaptureClipboardText(HWND hwnd)
 {
     if (!ClipboardHistory::IsEnabled())
@@ -445,6 +475,13 @@ void CaptureClipboardText(HWND hwnd)
 
     if (!OpenClipboard(hwnd))
         return;
+
+    if (!ClipboardPrivacy::MayRecord(ReadClipboardPrivacyMarks()))
+    {
+        CloseClipboard();
+        g_monitor.lastSequence = sequence;
+        return;
+    }
 
     std::wstring text;
     if (HANDLE data = GetClipboardData(CF_UNICODETEXT))

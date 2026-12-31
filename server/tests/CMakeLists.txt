@@ -448,6 +448,7 @@ set(TEST_SOURCE_FILES
     # ime_config_sync.cpp 里定义，测试目标链接了 ime_config.cpp 就必须一并带上。
     "${CMAKE_SOURCE_DIR}/src/config/ime_config_sync.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_config_lock_name.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/test_clipboard_privacy.cpp"
 )
 
 add_executable(gram_model_holder src/gram_model_holder.cpp)
